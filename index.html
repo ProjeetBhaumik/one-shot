@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f5ef">
+<meta name="description" content="Find and reuse AI prompts for the task at hand.">
+<title>One Shot — A prompt library</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="shell nav">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">✳</span> One Shot</a>
+    <nav aria-label="Main navigation">
+      <a class="browse" href="#library">Browse</a>
+      <button class="button primary" data-publish><span aria-hidden="true">+</span> Publish a Shot</button>
+    </nav>
+  </div>
+</header>
+<main class="shell">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="orbit" aria-hidden="true"><i></i><i></i><i></i><i></i><span>✳</span></div>
+    <div class="hero-content">
+      <p class="eyebrow"><span class="dot"></span> THE PROMPT LIBRARY</p>
+      <h1 id="hero-title">What do you<br>want to <em>do?</em></h1>
+      <p class="intro">Find a prompt for the task at hand, or publish one<br class="desktop-break"> worth using again.</p>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="search" type="search" aria-label="Search Shots by task, keyword or category" placeholder="Search by task, keyword, or category">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+    </div>
+  </section>
+  <section id="library" class="library" aria-labelledby="library-title">
+    <div class="library-heading"><h2 id="library-title">Shot library</h2><p id="count" role="status"></p></div>
+    <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
+    <div class="shots" id="shots"></div>
+  </section>
+</main>
+<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">✳</span> One Shot</a><p>Shots you publish are saved in this browser.</p></footer>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close Shot details">×</button>
+    <div class="eyebrow" id="detail-category"></div>
+    <h2 id="detail-title"></h2>
+    <p id="detail-description" class="muted"></p>
+    <h3>Full prompt</h3>
+    <pre tabindex="0" id="detail-content" aria-label="Full prompt"></pre>
+    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><span id="copy-status" role="status"></span></div>
+  </div>
+</dialog>
+<dialog id="publish" aria-labelledby="publish-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close publishing form">×</button>
+    <h2 id="publish-title">Publish a Shot</h2>
+    <p class="muted">Your Shot will be saved in this browser for you to find and reuse.</p>
+    <form id="publish-form">
+      <label>Title<input name="title" required maxlength="100" placeholder="What does this Shot help someone do?"></label>
+      <label>Description<textarea name="description" required maxlength="400" rows="2" placeholder="Explain what the Shot is for."></textarea></label>
+      <label>Category<input name="category" required maxlength="40" list="categories" placeholder="e.g. Product building"><datalist id="categories"></datalist></label>
+      <label>Prompt content<textarea name="content" required rows="6" placeholder="Paste the full prompt."></textarea></label>
+      <p id="publish-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button primary" type="submit">Publish Shot</button><button class="button secondary" type="button" data-close>Cancel</button></div>
+    </form>
+  </div>
+</dialog>
+<template id="shot-template">
+  <article class="shot">
+    <button class="shot-link">
+      <span class="shot-meta"><span class="chip"></span><span class="origin"></span></span>
+      <span class="shot-title"></span>
+      <span class="shot-description"></span>
+      <span class="shot-action">View Shot <span aria-hidden="true">↗</span></span>
+    </button>
+  </article>
+</template>
+</body>
+</html>
