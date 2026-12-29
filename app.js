@@ -1,10 +1,17 @@
 import { firstShot } from './seed.js';
+import { rankShots } from './retrieval.js';
+import { starterShots } from './starter-shots.js';
+
+const builtInShots = [firstShot, ...starterShots];
+const builtInIds = new Set(builtInShots.map(shot => shot.id));
 
 /** @typedef {{id: string, title: string, description: string, category: string, content: string}} Shot */
 const storageKey = 'one-shot.shots.v1';
 const fields = ['title', 'description', 'category', 'content'];
 const search = document.querySelector('#search');
 const filters = document.querySelector('#filters');
+const taskSearch = document.querySelector('#task-search');
+const recommendation = document.querySelector('#recommendation');
 const cards = document.querySelector('#shots');
 const template = document.querySelector('#shot-template');
 const detail = document.querySelector('#detail');
@@ -14,6 +21,7 @@ const error = document.querySelector('#publish-error');
 const copyStatus = document.querySelector('#copy-status');
 const promptText = document.querySelector('#detail-content');
 let activeCategory = '';
+let findingBest = false;
 let currentShot;
 let focusReturn;
 
@@ -22,14 +30,14 @@ function readLocalShots() {
   const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
   if (!Array.isArray(saved)) throw new Error('Invalid Shot storage');
   return saved.filter(shot => shot && typeof shot.id === 'string' &&
-    shot.id !== firstShot.id && fields.every(field => typeof shot[field] === 'string'));
+    !builtInIds.has(shot.id) && fields.every(field => typeof shot[field] === 'string'));
 }
 
 function libraryShots() {
   try {
-    return [...readLocalShots(), firstShot];
+    return [...readLocalShots(), ...builtInShots];
   } catch {
-    return [firstShot];
+    return builtInShots;
   }
 }
 
@@ -44,7 +52,10 @@ function categoryList(shots) {
 function makeCard(shot) {
   const card = template.content.cloneNode(true);
   card.querySelector('.chip').textContent = shot.category;
-  card.querySelector('.origin').textContent = shot.id === firstShot.id ? 'Original Shot' : 'Saved locally';
+  const origin = card.querySelector('.origin');
+  origin.textContent = 'Saved locally';
+  if (builtInIds.has(shot.id)) origin.textContent = 'Starter Shot';
+  if (shot.id === firstShot.id) origin.textContent = 'Original Shot';
   card.querySelector('.shot-title').textContent = shot.title;
   card.querySelector('.shot-description').textContent = shot.description;
   const button = card.querySelector('button');
@@ -57,7 +68,9 @@ function render() {
   const shots = libraryShots();
   const categories = categoryList(shots);
   if (!categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
-  const words = normalize(search.value).split(/\s+/).filter(Boolean);
+  const words = findingBest ? [] : normalize(search.value).split(/\s+/).filter(Boolean);
+  renderRecommendation(shots);
+
   const results = shots.filter(shot => {
     const haystack = normalize(fields.map(field => shot[field]).join(' '));
     return (!activeCategory || activeCategory === normalize(shot.category)) &&
@@ -100,6 +113,23 @@ function render() {
     empty.append(reset);
     cards.append(empty);
   }
+}
+
+function renderRecommendation(shots) {
+  recommendation.hidden = !findingBest;
+  recommendation.replaceChildren();
+  if (!findingBest) return;
+
+  const [best] = rankShots(search.value, shots);
+  const heading = document.createElement('h2');
+  const evidence = document.createElement('p');
+  evidence.setAttribute('role', 'status');
+  heading.textContent = best ? 'Best match' : 'No clear match';
+  evidence.textContent = best
+    ? 'Matched task terms: ' + best.matches.join(', ') + '.'
+    : 'Try a shorter task or browse the Shots below.';
+  recommendation.append(heading, evidence);
+  if (best) recommendation.append(makeCard(best.shot));
 }
 
 function openShot(shot, trigger) {
@@ -174,13 +204,27 @@ form.addEventListener('submit', event => {
   form.reset();
   publish.close();
   search.value = '';
+  findingBest = false;
   activeCategory = '';
   render();
   document.querySelector('#library').scrollIntoView({ block: 'nearest' });
   openShot(shot, cards.querySelector('button'));
 });
 
-search.addEventListener('input', render);
+search.addEventListener('input', () => {
+  findingBest = false;
+  render();
+});
+taskSearch.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!search.value.trim()) {
+    search.focus();
+    return;
+  }
+  findingBest = true;
+  activeCategory = '';
+  render();
+});
 window.addEventListener('storage', event => {
   if (event.key === storageKey || event.key === null) render();
 });
