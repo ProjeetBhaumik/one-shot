@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f6f5ef">
+<meta name="theme-color" content="#f9f7f0">
 <meta name="description" content="Find and reuse AI prompts for the task at hand.">
 <title>One Shot — A prompt library</title>
 <link rel="stylesheet" href="style.css">
@@ -12,7 +12,7 @@
 <body>
 <header class="site-header">
   <div class="shell nav">
-    <a class="brand" href="./"><span class="mark" aria-hidden="true">✳</span> One Shot</a>
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a>
     <nav aria-label="Main navigation">
       <a class="browse" href="#library">Browse</a>
       <button class="button primary" data-publish><span aria-hidden="true">+</span> Publish a Shot</button>
@@ -21,25 +21,27 @@
 </header>
 <main class="shell">
   <section class="hero" aria-labelledby="hero-title">
-    <div class="orbit" aria-hidden="true"><i></i><i></i><i></i><i></i><span>✳</span></div>
     <div class="hero-content">
-      <p class="eyebrow"><span class="dot"></span> THE PROMPT LIBRARY</p>
-      <h1 id="hero-title">What do you<br>want to <em>do?</em></h1>
-      <p class="intro">Find a prompt for the task at hand, or publish one<br class="desktop-break"> worth using again.</p>
+      <h1 id="hero-title">What do you want to do?</h1>
+      <p class="intro">Find a prompt for a task, or add one you’d use again.</p>
+      <form id="task-search" class="task-search">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="search" type="search" aria-label="Search Shots by task, keyword or category" placeholder="Search by task, keyword, or category">
+        <input id="search" type="search" aria-label="Search Shots by task, keyword or category" placeholder="e.g. Help me build a web app">
         <kbd aria-hidden="true">/</kbd>
       </div>
+      <button class="button primary" type="submit">Find best Shot</button>
+      </form>
     </div>
   </section>
+  <section id="recommendation" class="recommendation" aria-label="Best Shot match" hidden></section>
   <section id="library" class="library" aria-labelledby="library-title">
-    <div class="library-heading"><h2 id="library-title">Shot library</h2><p id="count" role="status"></p></div>
+    <div class="library-heading"><h2 id="library-title">Browse Shots</h2><p id="count" role="status"></p></div>
     <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
     <div class="shots" id="shots"></div>
   </section>
 </main>
-<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">✳</span> One Shot</a><p>Shots you publish are saved in this browser.</p></footer>
+<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Shots you publish are saved in this browser.</p></footer>
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="dialog-inner">
     <button class="close" type="button" data-close aria-label="Close Shot details">×</button>
@@ -69,10 +71,12 @@
 <template id="shot-template">
   <article class="shot">
     <button class="shot-link">
-      <span class="shot-meta"><span class="chip"></span><span class="origin"></span></span>
-      <span class="shot-title"></span>
-      <span class="shot-description"></span>
-      <span class="shot-action">View Shot <span aria-hidden="true">↗</span></span>
+      <span class="shot-main">
+        <span class="shot-meta"><span class="chip"></span><span class="origin"></span></span>
+        <span class="shot-title"></span>
+        <span class="shot-description"></span>
+      </span>
+      <span class="shot-action" aria-hidden="true">→</span>
     </button>
   </article>
 </template>
