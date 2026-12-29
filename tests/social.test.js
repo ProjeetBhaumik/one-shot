@@ -38,7 +38,7 @@ function providerMock(expectedVerifier,options={}) {
     sent.push({url,request});
     if(url===base+'/auth/v1/token?grant_type=pkce') {
       assert.equal(request.headers.apikey,'sb_publishable_synthetic_test_only');
-      assert.equal(request.redirect,'error');
+      assert.equal(request.redirect,'manual');
       assert.equal(JSON.parse(request.body).code_verifier,expectedVerifier);
       return Response.json({access_token:'synthetic-token',refresh_token:'never-persist-this'});
     }

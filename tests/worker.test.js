@@ -139,8 +139,8 @@ test('Turnstile verifier fails closed, checks action and hostname, never returns
   let calls=0;
   const mock=async(url,options)=>{
     calls++;assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');
-    assert.equal(JSON.parse(options.body).response,'synthetic-token');
-    assert.equal(options.redirect,'error');
+    assert.equal(options.body.get('response'),'synthetic-token');
+    assert.equal(options.redirect,'manual');
     return Response.json({success:true,action:'oneshot_auth',hostname:'one-shot.example'});
   };
   assert.equal(await verifyTurnstile(request,f.env,'',mock),false);
@@ -202,4 +202,23 @@ test('security diagnostic codes distinguish only fixed safe categories',async()=
   const response=await f.call('/api/auth/google','POST',{turnstileToken:token},undefined,'null');
   assert.equal(response.status,403);
   assert.equal((await response.json()).reason,'origin');
+});
+
+test('Turnstile retries transient failures once with the same idempotency key, never follows redirects',async()=>{
+  const f=fixture(),request=new Request('https://one-shot.example');
+  const keys=[];
+  const check=await checkTurnstile(request,f.env,'synthetic-token',async(url,options)=>{
+    keys.push(options.body.get('idempotency_key'));
+    assert.equal(options.redirect,'manual');
+    if(keys.length===1) return new Response(null,{status:503});
+    return Response.json({success:true,action:'oneshot_auth',hostname:'one-shot.example'});
+  });
+  assert.deepEqual(check,{ok:true});
+  assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);
+  let calls=0;
+  const redirect=await checkTurnstile(request,f.env,'synthetic-token',async()=>{
+    calls++;return new Response(null,{status:302,headers:{Location:'https://wrong.example'}});
+  });
+  assert.deepEqual(redirect,{ok:false,reason:'challenge_unavailable'});
+  assert.equal(calls,1);
 });

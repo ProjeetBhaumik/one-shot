@@ -73,6 +73,16 @@ async function start(request,cfg,provider,env) {
   url.searchParams.set('code_challenge_method','s256');
   return json({url:url.href},200,{'Set-Cookie':cookie(verifier)});
 }
+// Explicit timeout and manual redirect behavior work across Worker runtimes.
+async function providerJSON(fetcher,url,options) {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10000);
+  try {
+    const response=await fetcher(url,{...options,redirect:'manual',signal:controller.signal});
+    if(!response.ok) return null;
+    return await response.json();
+  } finally {clearTimeout(timer);}
+}
 async function callback(request,cfg,env,fetcher) {
   if(!cfg||new URL(request.url).origin!==cfg.origin) return callbackResult(false);
   const url=new URL(request.url);
@@ -94,21 +104,17 @@ async function callback(request,cfg,env,fetcher) {
       AND expires_at>? AND project_origin=? AND site_origin=? RETURNING provider`)
       .bind(challenge,nowSeconds(),cfg.base,cfg.origin).first();
     if(!flow||!cfg.providers.includes(flow.provider)) return callbackResult(false);
-    const exchange=await fetcher(cfg.base+'/auth/v1/token?grant_type=pkce',{
+    const exchange=await providerJSON(fetcher,cfg.base+'/auth/v1/token?grant_type=pkce',{
       method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json',Accept:'application/json'},
-      body:JSON.stringify({auth_code:code,code_verifier:verifier}),redirect:'error',signal:AbortSignal.timeout(10000)
+      body:JSON.stringify({auth_code:code,code_verifier:verifier})
     });
-    if(!exchange.ok) return callbackResult(false);
-    const token=(await exchange.json()).access_token;
+    const token=exchange?.access_token;
     if(typeof token!=='string'||token.length>16000||!token) return callbackResult(false);
     // Authoritative identity from the auth service, never an unverified JWT/client field.
-    const profile=await fetcher(cfg.base+'/auth/v1/user',{
-      headers:{apikey:cfg.key,Authorization:'Bearer '+token,Accept:'application/json'},
-      redirect:'error',signal:AbortSignal.timeout(10000)
+    const user=await providerJSON(fetcher,cfg.base+'/auth/v1/user',{
+      headers:{apikey:cfg.key,Authorization:'Bearer '+token,Accept:'application/json'}
     });
-    if(!profile.ok) return callbackResult(false);
-    const user=await profile.json();
-    if(typeof user.id!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)||
+    if(!user||typeof user.id!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)||
       !Array.isArray(user.app_metadata?.providers)||!user.app_metadata.providers.includes(flow.provider))
       return callbackResult(false);
     if(env.COMMUNITY_ACCESS==='private-test'&&!allowedTestIdentity(env,user,flow.provider)) return callbackResult(false);
