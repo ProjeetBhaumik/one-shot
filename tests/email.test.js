@@ -181,3 +181,20 @@ test('revocation fence prevents an old provider callback from recreating a remov
   await assert.rejects(createSocialSession(f.req('/api/auth/email/login'),f.env,base,subject,started));
   assert.equal(f.sql.prepare('SELECT count(*) AS n FROM accounts').get().n,0);
 });
+
+test('email delivery can complete beyond the ordinary ten-second provider deadline', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture();
+  let release, signal;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const reached=new Promise(resolve=>{
+    const m=mock(user,{'/signup':options=>{signal=options.signal;resolve();return pending;}});
+    const request=f.call('signup',input,m.fetcher);
+    release.request=request;
+  });
+  await reached;
+  t.mock.timers.tick(11000);
+  assert.equal(signal.aborted,false);
+  release(Response.json({}));
+  assert.equal((await release.request).status,200);
+});

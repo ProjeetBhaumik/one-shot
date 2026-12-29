@@ -74,9 +74,9 @@ async function start(request,cfg,provider,env) {
   return json({url:url.href},200,{'Set-Cookie':cookie(verifier)});
 }
 // Explicit timeout and manual redirect behavior work across Worker runtimes.
-export async function providerJSON(fetcher,url,options) {
+export async function providerJSON(fetcher,url,options,timeoutMs=10000) {
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),10000);
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try {
     const response=await fetcher(url,{...options,redirect:'manual',signal:controller.signal});
     if(!response.ok) return null;

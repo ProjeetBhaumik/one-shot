@@ -68,7 +68,7 @@ export async function emailRoute(request,env,action,input,fetcher=fetch) {
   const call=(path,body,accessToken,method='POST')=>providerJSON(fetcher,base+path,{
     method,headers:{...headers,...(accessToken?{Authorization:'Bearer '+accessToken}:{})},
     ...(body===undefined?{}:{body:JSON.stringify(body)})
-  });
+  },sendAction(action)?25000:10000);
   try {
     // A Turnstile token is single-use. Supabase must verify it for signup,
     // password login and recovery requests. OTP verification has its own

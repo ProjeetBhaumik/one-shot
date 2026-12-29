@@ -599,10 +599,12 @@ let emailInviteRequired = false;
 let emailMode = 'login';
 const emailAuth = document.querySelector('#email-auth');
 const emailAuthForm = document.querySelector('#email-auth-form');
+const emailStatus = document.querySelector('#email-auth-status');
 const passwordLabel = document.querySelector('#email-password-label');
 const codeLabel = document.querySelector('#email-code-label');
 function setEmailMode(mode) {
   emailMode = mode;
+  emailStatus.textContent = '';
   emailAuthForm.elements.password.value = '';
   emailAuthForm.elements.code.value = '';
   const needsPassword = ['login','signup','reset'].includes(mode);
@@ -632,8 +634,9 @@ for (const mode of ['signup','recover','verify','reset','login']) {
 emailAuthForm.addEventListener('submit', async event => {
   event.preventDefault();
   if(accountBusy || !communityEnabled || !emailAuthEnabled) return;
+  accountStatus.textContent = '';
   const token = consumeAuthChallenge();
-  if(!token) return;
+  if(!token) { emailStatus.textContent = 'Complete the security check first.'; accountStatus.textContent = ''; return; }
   const mode = emailMode;
   const data = Object.fromEntries(new FormData(emailAuthForm));
   data.turnstileToken = token;
@@ -641,15 +644,15 @@ emailAuthForm.addEventListener('submit', async event => {
   emailAuthForm.elements.password.value = '';
   emailAuthForm.elements.code.value = '';
   accountControls(true);
-  accountStatus.textContent = 'Checking…';
+  emailStatus.textContent = ['signup','recover'].includes(mode) ? 'Requesting email code. This can take up to 25 seconds…' : 'Checking…';
   try {
     await api('/api/auth/email/'+mode,{method:'POST',data});
     if(mode === 'signup' || mode === 'recover') {
       setEmailMode(mode === 'signup' ? 'verify' : 'reset');
-      accountStatus.textContent = 'If the address is eligible, a code will arrive by email. Complete the security check again.';
+      emailStatus.textContent = 'If the address is eligible, a code will arrive by email. Complete the security check again.';
     } else if(mode === 'reset') {
       updateAccount(null); setEmailMode('login');
-      accountStatus.textContent = 'Password reset. Sign in with your new password.';
+      emailStatus.textContent = 'Password reset. Sign in with your new password.';
     } else {
       await refreshAccount();
       if(!account) throw new Error('Sign-in could not be completed. Try again.');
@@ -657,7 +660,7 @@ emailAuthForm.addEventListener('submit', async event => {
       emailAuthForm.reset(); setEmailMode('login');
     }
   } catch(err) {
-    accountStatus.textContent = err.status===401?'Check your email, password or verification code.':err.message;
+    emailStatus.textContent = err.status===401?'Check your email, password, invitation or verification code.':err.status===503 && ['signup','recover'].includes(mode)?'Email request could not be confirmed. Check your inbox before retrying. If a code arrived, use Verify email or Have a reset code from the sign-in screen.':err.message;
   } finally {resetAuthChallenge();accountControls(false);}
 });
 let turnstileSiteKey = null;
