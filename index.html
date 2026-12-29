@@ -14,8 +14,9 @@
   <div class="shell nav">
     <a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a>
     <nav aria-label="Main navigation">
-      <a class="browse" href="#library">Browse</a>
-      <button class="button primary" data-publish><span aria-hidden="true">+</span> Publish a Shot</button>
+      <button class="nav-tab" type="button" id="discover-tab" aria-pressed="true">Discover</button>
+      <button class="nav-tab" type="button" id="private-tab" aria-pressed="false">My Shots</button>
+      <button class="button primary" data-new><span aria-hidden="true">+</span> New Shot</button>
     </nav>
   </div>
 </header>
@@ -23,7 +24,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-content">
       <h1 id="hero-title">What do you want to do?</h1>
-      <p class="intro">Find a prompt for a task, or add one you’d use again.</p>
+      <p class="intro" id="hero-intro">Find a prompt for a task, or save one you’d use again.</p>
       <form id="task-search" class="task-search">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -37,11 +38,16 @@
   <section id="recommendation" class="recommendation" aria-label="Best Shot match" hidden></section>
   <section id="library" class="library" aria-labelledby="library-title">
     <div class="library-heading"><h2 id="library-title">Browse Shots</h2><p id="count" role="status"></p></div>
+    <div id="private-tools" hidden>
+      <p class="privacy-note">Private to this browser. Your prompts are not uploaded or shared. They do not sync across devices and can be lost if you clear site data. They are not encrypted against other people with access to this browser.</p>
+      <div class="private-actions"><button class="button secondary" id="export-private" type="button">Export backup</button><button class="button secondary" id="import-private" type="button">Import backup</button><input type="file" id="backup-file" accept="application/json,.json" hidden></div>
+      <p class="muted" id="private-status" role="status"></p>
+    </div>
     <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
     <div class="shots" id="shots"></div>
   </section>
 </main>
-<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Shots you publish are saved in this browser.</p></footer>
+<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser.</p></footer>
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="dialog-inner">
     <button class="close" type="button" data-close aria-label="Close Shot details">×</button>
@@ -50,27 +56,27 @@
     <p id="detail-description" class="muted"></p>
     <h3>Full prompt</h3>
     <pre tabindex="0" id="detail-content" aria-label="Full prompt"></pre>
-    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><span id="copy-status" role="status"></span></div>
+    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><span id="copy-status" role="status"></span></div>
   </div>
 </dialog>
 <dialog id="publish" aria-labelledby="publish-title">
   <div class="dialog-inner">
-    <button class="close" type="button" data-close aria-label="Close publishing form">×</button>
-    <h2 id="publish-title">Publish a Shot</h2>
-    <p class="muted">Your Shot will be saved in this browser for you to find and reuse.</p>
+    <button class="close" type="button" data-close aria-label="Close Shot editor">×</button>
+    <h2 id="publish-title">New private Shot</h2>
+    <p class="muted">Save to My Shots, only in this browser. Nothing is published.</p>
     <form id="publish-form">
-      <label>Title<input name="title" required maxlength="100" placeholder="What does this Shot help someone do?"></label>
+      <label>Title<input name="title" required maxlength="100" placeholder="Give your prompt a name"></label>
       <label>Description<textarea name="description" required maxlength="400" rows="2" placeholder="Explain what the Shot is for."></textarea></label>
       <label>Category<input name="category" required maxlength="40" list="categories" placeholder="e.g. Product building"><datalist id="categories"></datalist></label>
       <label>Prompt content<textarea name="content" required rows="6" placeholder="Paste the full prompt."></textarea></label>
       <p id="publish-error" role="alert" hidden></p>
-      <div class="dialog-actions"><button class="button primary" type="submit">Publish Shot</button><button class="button secondary" type="button" data-close>Cancel</button></div>
+      <div class="dialog-actions"><button class="button primary" type="submit">Save private Shot</button><button class="button secondary" type="button" data-close>Cancel</button></div>
     </form>
   </div>
 </dialog>
 <template id="shot-template">
   <article class="shot">
-    <button class="shot-link">
+    <button class="shot-link" type="button">
       <span class="shot-main">
         <span class="shot-meta"><span class="chip"></span><span class="origin"></span></span>
         <span class="shot-title"></span>

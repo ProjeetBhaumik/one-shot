@@ -1,6 +1,6 @@
 # One Shot
 
-One Shot is a local prototype for finding, copying and publishing reusable AI prompts.
+One Shot is a static prototype for discovering, copying and privately maintaining reusable AI prompts.
 
 ## Run locally
 
@@ -14,18 +14,20 @@ Open [One Shot](http://127.0.0.1:8000) in a modern browser. The localhost server
 
 ## Architecture
 
-- `index.html` defines the library, reusable Shot card template and native dialogs for detail and publishing.
+- `index.html` defines the library, reusable Shot card template and native dialogs for detail and private editing.
 - `style.css` contains the responsive layout and visual identity.
 - `seed.js` contains the original Shot and its full original prompt.
-- `starter-shots.js` contains six editorial Shots for different tasks and audiences. The library labels these “Starter Shot”.
+- `starter-shots.js` contains ten editorial Shots for different tasks and audiences. The library labels these “Starter Shot”.
 - `retrieval.js` ranks Shots against a plain-language task using normalized keywords, a small vocabulary of equivalent terms, and field weights.
-- `app.js` handles rendering, search, clipboard access and local persistence. A Shot has five string fields: `id`, `title`, `description`, `category` and `content`. Published Shots receive UUIDs and are stored as a JSON array under the versioned `one-shot.shots.v1` key.
+- `app.js` handles rendering, search, clipboard access and local persistence. A Shot has five string fields: `id`, `title`, `description`, `category` and `content`. Private Shots receive UUIDs and are stored as a JSON array under the existing versioned `one-shot.shots.v1` key.
 
-Search matches each query term, case-insensitively, across the title, description, category and prompt. Users can combine live search with a category filter. **Find best Shot** ranks the full library and highlights one result with the task terms it matched. It uses local retrieval without generating an answer or calling a model. When the query has too little overlap, the interface reports no clear match. If clipboard access is blocked, the app selects the full text for manual copying.
+Search matches each query term, case-insensitively, across the title, description, category and prompt. Users can combine live search with a category filter. **Find best Shot** ranks the selected library and highlights one result with the task terms it matched. It uses local retrieval without generating an answer or calling a model. When the query has too little overlap, the interface reports no clear match. If clipboard access is blocked, the app selects the full text for manual copying.
 
 ## Limits and next milestone
 
-Published Shots belong to the browser profile and origin where they were created. They persist on refresh. Other users and devices cannot see them, and clearing site data removes them. The original Shot and starter collection come from the application files.
+Discover displays only the public, built-in library. My Shots is a separate device-local collection: users can create private prompts, save editable copies of public Shots, edit/delete their own copies, search/filter their library, and export/import a JSON backup. Existing saved Shots are retained. No prompt is sent to a server or included in public search. Imported backups merge by ID and never overwrite existing private prompts.
+
+Private Shots belong to the browser profile and origin where they were created; they are not encrypted against other users of that browser, do not sync between devices, and can be lost when site data is cleared. Backup files contain private content and should be stored securely. The original Shot and starter collection come from the application files.
 
 The next milestone is a small shared Shot store with a publish endpoint, public read access and stable detail URLs. The current model can carry forward while persistence moves from the browser to the server.
 
