@@ -1,6 +1,7 @@
 import { firstShot } from '../seed.js';
 import { starterShots } from '../starter-shots.js';
 import { AUTH_SCHEMA_SQL, authRoute, getAccount } from './auth.js';
+import { socialRoute } from './social.js';
 import { validateSubmission, screenSubmission, reviewSubmission } from './review.js';
 
 const BUILT_INS = [firstShot, ...starterShots].map(shot => ({
@@ -101,6 +102,8 @@ async function api(request, env, url) {
   if (method === 'POST' && request.headers.get('Origin') !== url.origin) return error('Origin not allowed.',403);
   if (!db) return error('Community service temporarily unavailable.',503);
   await init(db);
+  const social=await socialRoute(request,env,path);
+  if (social) return social;
   const auth=await authRoute(request,env,path);
   if (auth) return auth;
   if (method==='GET' && path==='/api/shots') {

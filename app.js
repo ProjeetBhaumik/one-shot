@@ -528,6 +528,46 @@ const recoveryPanel = document.querySelector('#recovery-panel');
 const recoveryText = document.querySelector('#recovery-code');
 const createForm = document.querySelector('#create-account-form');
 const loginForm = document.querySelector('#login-form');
+const aliasForm = document.querySelector('#alias-form');
+const socialLogin = document.querySelector('#social-login');
+let availableProviders = [];
+let legacySignup = true;
+async function refreshProviders() {
+  try {
+    const result = await api('/api/auth/providers');
+    availableProviders = Array.isArray(result.providers) ? result.providers.filter(p => ['google','github'].includes(p)) : [];
+    legacySignup = result.legacySignup !== false;
+  } catch { availableProviders = []; }
+  socialLogin.hidden = availableProviders.length === 0;
+  createForm.hidden = !legacySignup;
+  for (const provider of ['google','github']) document.querySelector('#'+provider+'-login').hidden = !availableProviders.includes(provider);
+}
+for (const provider of ['google','github']) {
+  document.querySelector('#'+provider+'-login').addEventListener('click', async () => {
+    if (accountBusy || !availableProviders.includes(provider)) return;
+    accountControls(true);
+    accountStatus.textContent = 'Opening secure sign-in…';
+    try {
+      const result = await api('/api/auth/'+provider,{method:'POST'});
+      const target = new URL(result.url);
+      if (target.protocol !== 'https:' || !/^[a-z0-9]{20}\.supabase\.co$/.test(target.hostname) ||
+          target.port || target.username || target.password || target.pathname !== '/auth/v1/authorize')
+        throw new Error('Invalid sign-in destination.');
+      location.assign(target.href);
+    } catch (error) { accountStatus.textContent=error.message; accountControls(false); }
+  });
+}
+aliasForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if(accountBusy) return;
+  accountControls(true);
+  try {
+    const result=await api('/api/alias',{method:'POST',data:Object.fromEntries(new FormData(aliasForm))});
+    updateAccount(result.account);
+    accountStatus.textContent='Public alias saved for future submissions.';
+  } catch(error) { accountStatus.textContent=error.message; }
+  finally {accountControls(false);}
+});
 let recoveryCode = '';
 let accountBusy = false;
 function updateAccount(next) {
@@ -536,6 +576,7 @@ function updateAccount(next) {
   document.querySelector('#account-signed-in').hidden = !account;
   document.querySelector('#account-signed-out').hidden = !!account;
   document.querySelector('#account-identity').textContent = account ? 'Signed in as ' + account.alias : '';
+  aliasForm.elements.alias.value = account ? account.alias : '';
 }
 async function refreshAccount() {
   const request = ++accountRequest;
@@ -552,6 +593,7 @@ function clearRecovery() {
   recoveryPanel.hidden = true;
 }
 function openAccount(message = '') {
+  void refreshProviders();
   accountStatus.textContent = message;
   if (!accountDialog.open) accountDialog.showModal();
 }
@@ -678,7 +720,7 @@ function setSubmissionBusy(busy) {
 const localScreenRules = [
   [/(?:[\w.%+-]{1,64})@[\w.-]{1,253}\.[a-z]{2,63}/i, 'Possible email address. Replace personal contact details with placeholders.'],
   [/\+\d{1,3}(?:[ .()-]?\d){8,14}\b|(?:\(\d{3,5}\)|\b0\d{3,4})[ .-]?\d{3}[ .-]?\d{3,4}\b|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b/, 'Possible telephone number. Replace personal contact details with placeholders.'],
-  [/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:os[rs]_[a-z0-9_-]{43}(?![a-z0-9_-])|sk-(?:proj-|live-|test-)?[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|AIza[a-z0-9_-]{30,}|xox[baprs]-[a-z0-9-]{16,}|eyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,})/i, 'Possible credential or private key. Remove it rather than sharing it.'],
+  [/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:os[rs]_[a-z0-9_-]{43}(?![a-z0-9_-])|sb_secret_[a-z0-9_-]{16,}|GOCSPX-[a-z0-9_-]{16,}|sk-(?:proj-|live-|test-)?[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|AIza[a-z0-9_-]{30,}|xox[baprs]-[a-z0-9-]{16,}|eyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,})/i, 'Possible credential or private key. Remove it rather than sharing it.'],
   [/\b(?:api[_ -]?key|access[_ -]?token|client[_ -]?secret|password|secret[_ -]?key)\s*[:=]\s*["']?[a-z0-9_./+~-]{12,}|\bAuthorization\s*:\s*Bearer\s+[a-z0-9_./+~-]{12,}|https?:\/\/[^\s/@]+:[^\s/@]+@/i, 'Possible credential assignment or authenticated link. Remove it rather than sharing it.'],
   [/(?:\/Users\/|\/home\/|[a-z]:\\Users\\)[^\s/\\]+/i, 'Possible personal computer path. Replace it with a generic path.'],
   [/\b(?:\d{1,5}\s+[a-z][a-z0-9 .'-]{2,50}\s+(?:Street|St\.|Road|Rd\.|Lane|Drive|Avenue|Ave\.|Close|Way)\b)/i, 'Possible street address. Replace personal locations with placeholders.'],
@@ -863,3 +905,15 @@ async function openDeepLink() {
 render();
 void refreshAccount();
 void openDeepLink();
+
+// OAuth callback carries only a generic status and no tokens. Clear it promptly.
+const signInStatus = new URL(location.href).searchParams.get('signin');
+if (signInStatus === 'success' || signInStatus === 'failed') {
+  const url = new URL(location.href);
+  url.searchParams.delete('signin');
+  history.replaceState(null, '', url);
+  void refreshAccount().then(() => openAccount(signInStatus === 'success' && account
+    ? 'Signed in. Choose a public alias below.'
+    : 'Sign-in did not complete. Please try again.'));
+}
+void refreshProviders();

@@ -19,7 +19,7 @@ Open [One Shot](http://127.0.0.1:8000). The static preview supports built-in pro
 - **Discover:** curated starter Shots and approved community contributions, with keyword and category search and stable links.
 - **Trending:** real distinct signed-in accounts copying a Shot per UTC day, aggregated across the previous seven days including today. Anonymous copies and private activity are not recorded. No fabricated counts. New accounts and submissions are rate-limited; this is a lightweight signal, not a fraud-proof ranking.
 - **My Shots:** private browser-local editable prompts, including import/export and copies of public Shots. No automatic upload or cross-device synchronization. Browser storage is not encrypted against other users of the same browser profile; clearing it can lose content.
-- **Accounts:** a public alias and a randomly generated recovery code instead of email or password. Save the code securely when shown; losing it can mean permanently losing access. Only credential digests are stored; session cookies are Secure, HttpOnly and SameSite=Strict.
+- **Accounts:** Google and GitHub sign-in via Supabase Auth when configured. One Shot verifies identity server-side and creates an independent, pseudonymous account; provider profiles, email addresses and tokens are never persisted to One Shot's database. Users may pick an alias for future submissions. Existing recovery-code accounts can continue signing in; new recovery-code registration is disabled once Supabase is configured. Sessions are secure, HttpOnly, SameSite=Strict cookies.
 - **Submission:** a contributor can request AI feedback on an explicitly selected draft, accept or reject edits, and submit the chosen version for human approval. Submitted drafts are not publicly visible until approved. Contributors can withdraw their submissions. Public copies already made by other people cannot be recalled.
 - **AI review:** structured quality feedback, exact-passage edits, and a proposed rewrite. No model access to other drafts, account data, credentials or tools. The review label means that exact version was reviewed, not that it has been independently tested. Partial or manual edits may require re-review to receive the label.
 - **Privacy:** heuristic screening rejects common sensitive patterns before review and submission, but does not guarantee anonymity. Do not submit credentials, personal information, confidential work or private CV contents. AI receives only the explicitly submitted title, description, category and prompt. No model calls on ordinary browsing or private saving.
@@ -31,6 +31,29 @@ The Git-connected Workers project can use the existing deploy command `npx wrang
 The app limits AI review attempts to two per account per UTC day, and five site-wide per UTC day. Cloudflare's own free-plan quota is a separate limit. AI failures leave drafts intact; AI review is optional. Do not add paid billing or raise the quotas without reviewing costs.
 
 The asset build copies only the seven named client files into `dist/` and adds security headers. Source code, database files, deployment configuration and tests are not served as static assets. GitHub is public, so no sensitive content belongs in any tracked file. Demo tests use synthetic data only.
+
+### Enable Google and GitHub sign-in (one-time configuration)
+
+The sign-in integration uses Supabase Auth's hosted OAuth PKCE flow. It does not require a service-role key or paid subscription. Configure only the providers you intend to offer; the free plan has usage limits.
+
+1. Create a free Supabase project in the Supabase dashboard. Keep its URL and publishable key available privately. Do not use a secret/service-role key for this integration.
+2. In **Authentication > URL Configuration**, set Site URL to the actual public HTTPS One Shot origin (no trailing path). Add that exact origin followed by `/api/auth/callback` to Redirect URLs. Avoid wildcard production redirect URLs.
+3. In **Authentication > Sign In / Providers**, enable Google and/or GitHub. Create distinct provider OAuth applications with the display name One Shot. For each app, copy the Supabase-provided callback URL (of the form `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`) into the provider's authorized callback configuration. For Google, complete the consent-screen setup and publish the OAuth app when appropriate; testing mode limits access to configured test users. For GitHub, request only basic identity scopes. Disable any sign-in methods not offered by One Shot.
+4. Enter the Google and GitHub OAuth client credentials directly into Supabase's provider settings. Do not paste client secrets into a conversation, browser JavaScript, repositories, screenshots or logs.
+5. In Cloudflare Workers > one-shot > Settings > Variables and Secrets, add these values privately (never add them to the repo):
+
+   | Name | Value |
+   | --- | --- |
+   | `SUPABASE_URL` | Hosted Supabase project URL |
+   | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (not the secret/service-role key) |
+   | `SUPABASE_SITE_ORIGIN` | Exact HTTPS production origin |
+   | `SUPABASE_PROVIDERS` | `google,github` or only the enabled provider |
+
+6. Deploy and test both enabled providers with an account you control. Verify that the browser returns to One Shot, shows a random initial alias, permits alias changes, and signs out correctly. Validate that private browser prompts remain unchanged. Use the same Supabase project across deployments; changing the configured project changes social account identity. Existing recovery accounts are separate and are not linked automatically.
+
+Supabase and the chosen social provider process identity information as part of authentication. One Shot does not request access to contacts, repositories, or email content. It does not persist provider emails, display names, access/refresh tokens or raw provider user IDs. The server verifies the returned identity against the configured Supabase project, issues a local 30-day session, and discards provider tokens. Logging out revokes the local session, not the provider's own session. Revocation at the external provider does not instantly revoke existing One Shot sessions; add shorter session lifetimes and account revocation controls before large-scale rollout. Do not enable logging of OAuth URLs or credentials. Tests use fake identities and fake tokens; no live OAuth or inference was exercised.
+
+Official setup guides: [Google](https://supabase.com/docs/guides/auth/social-login/auth-google), [GitHub](https://supabase.com/docs/guides/auth/social-login/auth-github), [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
 
 ### Moderation
 
@@ -46,7 +69,8 @@ Do not copy pending submissions into external logs, public issue trackers or rep
 ## Architecture
 
 - `server/worker.js`: shared D1 library, moderation state, copy activity, review limits and authorization.
-- `server/auth.js`: account and session handling, credential digests and authentication limits.
+- `server/auth.js`: account and local session handling, credential digests and authentication limits.
+- `server/social.js`: server-side OAuth PKCE, configured provider validation and identity verification.
 - `server/review.js`: privacy screening, bounded structured Workers AI review and validated edits.
 - `index.html`, `style.css`, `app.js`: responsive library, account and submission experience.
 - `private-store.js`: browser-local editing, validation and backups.

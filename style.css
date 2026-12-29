@@ -249,3 +249,6 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .nav nav { justify-content: flex-start; }
   .community-bar { align-items: flex-start; flex-direction: column; }
 }
+
+.social-actions { display: grid; gap: .65rem; margin: .75rem 0 1.25rem; }
+.social-actions .button { width: 100%; justify-content: center; }

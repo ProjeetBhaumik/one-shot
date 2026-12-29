@@ -96,17 +96,29 @@
     <p class="muted">Use a public alias instead of your real name or email. Your private library stays in this browser, separate from your account.</p>
     <div id="account-signed-in" hidden>
       <p id="account-identity"></p>
+      <form id="alias-form">
+        <label>Public display name<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off"></label>
+        <button class="button secondary" type="submit">Save public alias</button>
+      </form>
       <button class="button secondary" id="account-mine" type="button">My submissions</button>
       <button class="button secondary" id="logout-button" type="button">Sign out</button>
     </div>
     <div id="account-signed-out">
+      <div id="social-login" hidden>
+        <h3>Sign in or create an account</h3>
+        <p class="muted">Your provider verifies your identity. Your email address and profile are never displayed publicly by One Shot.</p>
+        <div class="social-actions">
+          <button class="button secondary" id="google-login" type="button" hidden>Continue with Google</button>
+          <button class="button secondary" id="github-login" type="button" hidden>Continue with GitHub</button>
+        </div>
+      </div>
       <form id="create-account-form">
         <h3>Create an account</h3>
         <label>Public alias<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off" placeholder="Choose a public pseudonym" title="3 to 30 letters, numbers, underscores or hyphens; start with a letter or number."></label>
         <button class="button primary" type="submit">Create account</button>
       </form>
       <form id="login-form">
-        <h3>Already have an account?</h3>
+        <h3>Existing recovery-code account</h3>
         <label>Recovery code<input name="recoveryCode" type="password" required maxlength="256" autocomplete="off" spellcheck="false"></label>
         <button class="button secondary" type="submit">Sign in</button>
       </form>

@@ -47,6 +47,8 @@ test('privacy screening detects likely identifiers without exposing values', () 
     'api_key = ' + 'x'.repeat(20),
     'Authorization: Bearer ' + 'x'.repeat(20),
     'Recovery: osr_' + 'x'.repeat(43),
+    'Supabase: sb_secret_' + 'x'.repeat(32),
+    'OAuth: GOCSPX-' + 'x'.repeat(32),
     'Session: oss_' + '_'.repeat(42) + '-',
   ];
   for (const value of examples) {
