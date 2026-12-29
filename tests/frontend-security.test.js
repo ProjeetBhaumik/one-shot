@@ -8,7 +8,7 @@ const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), '
 
 test('every native form uses an explicit non-network POST destination and CSP blocks native submissions', () => {
   const forms = [...html.matchAll(/<form\b[^>]*>/g)].map(match => match[0]);
-  assert.ok(forms.length >= 7);
+  assert.ok(forms.length >= 5);
   for (const form of forms) {
     assert.match(form, /\bmethod="post"/, form);
     assert.match(form, /\baction="about:blank"/, form);
@@ -18,8 +18,8 @@ test('every native form uses an explicit non-network POST destination and CSP bl
 });
 
 test('registration and community contribution controls are fail-closed before configuration loads', () => {
-  assert.match(html, /<form[^>]+id="create-account-form"[^>]+hidden/);
-  assert.match(html, /<form[^>]+id="login-form"[^>]+hidden/);
+  assert.doesNotMatch(html, /id="create-account-form"/);
+  assert.doesNotMatch(html, /id="login-form"|id="recovery-panel"/);
   assert.match(html, /<button[^>]+id="submit-public"[^>]+disabled/);
   assert.match(html, /<div[^>]+id="social-login"[^>]+hidden/);
   assert.match(app, /let communityEnabled = false/);
@@ -31,7 +31,8 @@ test('Turnstile is scoped to the verified Cloudflare widget source and tokens ar
   assert.match(app, /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
   assert.match(app, /action: 'oneshot_auth'/);
   assert.match(app, /data:\{turnstileToken:token\}/);
-  assert.match(app, /turnstileToken: token/);
+  assert.match(app, /mode: 'same-origin', referrerPolicy: 'strict-origin'/);
+  assert.doesNotMatch(app, /recoveryCode|\/api\/login/);
   assert.ok(build.includes("script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com"));
   assert.doesNotMatch(html, /<script[^>]+challenges\.cloudflare\.com/);
 });

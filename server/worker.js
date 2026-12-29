@@ -3,7 +3,7 @@ import { starterShots } from '../starter-shots.js';
 import { AUTH_SCHEMA_SQL, authRoute, getAccount, clientRateAllowed, validPublicAlias } from './auth.js';
 import { SOCIAL_SCHEMA_SQL, socialRoute, socialProviders } from './social.js';
 import { validAccessMode } from './access.js';
-import { turnstileSiteKey, verifyTurnstile } from './turnstile.js';
+import { turnstileSiteKey, checkTurnstile } from './turnstile.js';
 import { validateSubmission, screenSubmission, reviewSubmission } from './review.js';
 
 const BUILT_INS = [firstShot, ...starterShots].map(shot => ({
@@ -121,7 +121,7 @@ const CONFIRM = /^(?:privacy|spam|harmful|other)$/;
 async function api(request, env, url) {
   const path=url.pathname, method=request.method, db=env.DB;
   if (method !== 'GET' && method !== 'POST') return error('Method not allowed.',405);
-  if (method === 'POST' && request.headers.get('Origin') !== url.origin) return error('Origin not allowed.',403);
+  if (method === 'POST' && request.headers.get('Origin') !== url.origin) return json({error:'Origin not allowed.',reason:'origin'},403);
   if (!db) return error('Community service temporarily unavailable.',503);
   await init(db);
   const enabled=communityOpen(env);
@@ -129,16 +129,16 @@ async function api(request, env, url) {
     providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env),
     accessMode:enabled?env.COMMUNITY_ACCESS:'closed',privateTestConfigured:env.COMMUNITY_ACCESS==='private-test'&&validAccessMode(env,socialProviders(env))
   });
-  // Disable public recovery-code registration; legacy codes remain usable for existing accounts.
-  if(path==='/api/account'&&method==='POST') return error('New registrations use social sign-in.',403);
+  // Recovery-code registration, login and rotation are retired on the public Worker.
+  if(['/api/account','/api/login','/api/recovery/rotate'].includes(path)) return error('Use social sign-in.',403);
   if(!enabled&&(/^\/api\/auth\/(google|github|callback)$/.test(path)||
       (method==='POST'&&(path==='/api/review'||path==='/api/shots')))) return readOnly();
-  if(method==='POST'&&(/^\/api\/auth\/(google|github)$/.test(path)||path==='/api/login')) {
+  if(method==='POST'&&/^\/api\/auth\/(google|github)$/.test(path)) {
     // Rate limit first so invalid challenges cannot flood the upstream verifier.
     if(!await clientRateAllowed(request,env,'challenge',15,3600)) return error('Too many authentication attempts.',429);
     const input=await body(request);
-    if(!input||!await verifyTurnstile(request,env,input.turnstileToken,fetch))
-      return error('Complete the security check and try again.',403);
+    const check=await checkTurnstile(request,env,input?.turnstileToken,fetch);
+    if(!check.ok) return json({error:'Complete the security check and try again.',reason:check.reason},403);
     const headers=new Headers(request.headers);
     headers.delete('Content-Length');
     delete input.turnstileToken;

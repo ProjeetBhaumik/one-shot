@@ -122,23 +122,7 @@
           <button class="button secondary" id="github-login" type="button" hidden>Continue with GitHub</button>
         </div>
       </div>
-      <form method="post" action="about:blank" id="create-account-form" hidden>
-        <h3>Create an account</h3>
-        <label>Public alias<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off" placeholder="Choose a public pseudonym" title="3 to 30 letters, numbers, underscores or hyphens; start with a letter or number."></label>
-        <button class="button primary" type="submit">Create account</button>
-      </form>
-      <form method="post" action="about:blank" id="login-form" hidden>
-        <h3>Existing recovery-code account</h3>
-        <label>Recovery code<input name="recoveryCode" type="password" required maxlength="256" autocomplete="off" spellcheck="false"></label>
-        <button class="button secondary" type="submit">Sign in</button>
-      </form>
     </div>
-    <section id="recovery-panel" class="review-box" hidden aria-labelledby="recovery-heading">
-      <h3 id="recovery-heading">Save your recovery code now</h3>
-      <p>It is your sign-in credential. It will not be shown again. Keep it in a password manager; never post it or share it.</p>
-      <pre id="recovery-code" tabindex="0"></pre>
-      <div class="dialog-actions"><button class="button secondary" id="copy-recovery" type="button">Copy code</button><button class="button primary" id="dismiss-recovery" type="button">I've saved it</button></div>
-    </section>
     <p id="account-status" class="community-status" role="status"></p>
   </div>
 </dialog>

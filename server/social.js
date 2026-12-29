@@ -52,7 +52,7 @@ function callbackResult(success, sessionCookie) {
 async function start(request,cfg,provider,env) {
   if(!cfg||!cfg.providers.includes(provider)) return json({error:'Social sign-in is not configured.'},503);
   if(new URL(request.url).origin!==cfg.origin||request.headers.get('Origin')!==cfg.origin)
-    return json({error:'Origin not allowed.'},403);
+    return json({error:'Origin not allowed.',reason:'origin'},403);
   // Per-client bound prevents one source from exhausting a site-wide sign-in bucket.
   if(!await clientRateAllowed(request,env,'social-start',START_MAX,RATE_WINDOW))
     return json({error:'Too many sign-in attempts.'},429,{'Retry-After':String(RATE_WINDOW)});

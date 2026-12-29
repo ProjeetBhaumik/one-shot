@@ -336,7 +336,7 @@ backupFile.addEventListener('change', async () => {
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => {
     const modal = button.closest('dialog');
-    if (modal === accountDialog && !confirmRecoveryClose()) return;
+    if (modal === accountDialog && accountBusy) return;
     modal.close();
   });
 }
@@ -407,7 +407,7 @@ document.addEventListener('keydown', event => {
 // Public services are isolated from the local-only library. Only explicit form actions
 // send draft fields. No recovery credential or public/private prompt is placed in URLs.
 async function api(path, {method = 'GET', data} = {}) {
-  const options = { method, credentials: 'same-origin', cache: 'no-store',
+  const options = { method, mode: 'same-origin', referrerPolicy: 'strict-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store',
     headers: { Accept: 'application/json' } };
   if (data !== undefined) {
     options.headers['Content-Type'] = 'application/json';
@@ -429,6 +429,16 @@ async function api(path, {method = 'GET', data} = {}) {
     }
     if (path === '/api/review' && response.status === 429) message = 'The free AI review limit has been reached. Try again later or edit manually.';
     if (path === '/api/review' && response.status === 503) message = 'AI review is temporarily unavailable. You can still edit manually.';
+    if (response.status === 403 && /^\/api\/auth\/(google|github)$/.test(path)) {
+      const reasons = {origin: 'Sign-in request origin could not be verified. Reload One Shot and try again.',
+        challenge: 'Security check rejected. Repeat the security check and try again.',
+        challenge_config: 'Sign-in security configuration could not be verified. Contact the site operator.',
+        challenge_secret: 'Security widget server key was rejected. Contact the site operator.',
+        challenge_action: 'Security widget action did not match. Reload the site and try again.',
+        challenge_hostname: 'The security widget hostname did not match. Contact the site operator.',
+        challenge_unavailable: 'The security service could not be reached. Try again shortly.'};
+      if (Object.hasOwn(reasons,result.reason)) message = reasons[result.reason];
+    }
     const error = new Error(message);
     error.status = response.status;
     throw error;
@@ -579,14 +589,9 @@ reportForm.addEventListener('submit', async event => {
 
 const accountButton = document.querySelector('#account-button');
 const accountStatus = document.querySelector('#account-status');
-const recoveryPanel = document.querySelector('#recovery-panel');
-const recoveryText = document.querySelector('#recovery-code');
-const createForm = document.querySelector('#create-account-form');
-const loginForm = document.querySelector('#login-form');
 const aliasForm = document.querySelector('#alias-form');
 const socialLogin = document.querySelector('#social-login');
 let availableProviders = [];
-let legacySignup = false;
 let turnstileSiteKey = null;
 let turnstileToken = '';
 let turnstileWidget = null;
@@ -607,14 +612,12 @@ function updateOnboarding() {
     ? 'Registration and sign-in are unavailable while security configuration is completed. Already signed-in users can manage their existing account.'
     : 'Registration and new contributions are currently paused. You can still manage your existing account.';
   socialLogin.hidden = !communityEnabled || !turnstileSiteKey || availableProviders.length === 0;
-  createForm.hidden = !communityEnabled || !turnstileSiteKey || !legacySignup;
-  loginForm.hidden = !turnstileSiteKey;
   for (const provider of ['google','github']) {
     const button = document.querySelector('#'+provider+'-login');
     button.hidden = !availableProviders.includes(provider);
   }
-  authChallenge.hidden = !turnstileSiteKey;
-  if (accountDialog.open && !account && turnstileSiteKey) void ensureTurnstile();
+  authChallenge.hidden = !communityEnabled || !turnstileSiteKey;
+  if (accountDialog.open && !account && communityEnabled && turnstileSiteKey) void ensureTurnstile();
 }
 function loadTurnstile() {
   if (window.turnstile?.render) return Promise.resolve(window.turnstile);
@@ -638,7 +641,7 @@ function loadTurnstile() {
 async function ensureTurnstile() {
   try {
     const key = turnstileSiteKey;
-    if (!key || !accountDialog.open || account) return;
+    if (!key || !communityEnabled || !accountDialog.open || account) return;
     const turnstile = await loadTurnstile();
     if (!accountDialog.open || account || key !== turnstileSiteKey) return;
     if (widgetKey === key && turnstileWidget !== null) return;
@@ -690,14 +693,12 @@ async function refreshProviders() {
     if (request !== providerRequest) return;
     availableProviders = Array.isArray(result.providers) ? result.providers.filter(p => ['google','github'].includes(p)) : [];
     communityEnabled = result.communityEnabled === true || result.communityEnabled === undefined;
-    legacySignup = result.legacySignup !== false;
     const nextKey = typeof result.turnstileSiteKey === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(result.turnstileSiteKey) ? result.turnstileSiteKey : null;
     if (nextKey !== turnstileSiteKey) clearAuthWidget();
     turnstileSiteKey = nextKey;
   } catch {
     if (request !== providerRequest) return;
     availableProviders = [];
-    legacySignup = false;
     communityEnabled = false;
     clearAuthWidget();
     turnstileSiteKey = null;
@@ -733,7 +734,6 @@ aliasForm.addEventListener('submit', async event => {
   } catch(error) { accountStatus.textContent=error.message; }
   finally {accountControls(false);}
 });
-let recoveryCode = '';
 let accountBusy = false;
 function updateAccount(next) {
   account = next && typeof next.id === 'string' && typeof next.alias === 'string' ? next : null;
@@ -754,22 +754,14 @@ async function refreshAccount() {
     if (request === accountRequest) updateAccount(null);
   }
 }
-function clearRecovery() {
-  recoveryCode = '';
-  recoveryText.textContent = '';
-  recoveryPanel.hidden = true;
-}
 function openAccount(message = '') {
   void refreshProviders();
   accountStatus.textContent = message;
   if (!accountDialog.open) accountDialog.showModal();
-  if (!account && turnstileSiteKey) void ensureTurnstile();
+  if (!account && communityEnabled && turnstileSiteKey) void ensureTurnstile();
 }
 accountButton.addEventListener('click', () => openAccount());
 accountDialog.addEventListener('close', () => {
-  clearRecovery();
-  createForm.reset();
-  loginForm.reset();
   clearAuthWidget();
   accountStatus.textContent = '';
 });
@@ -777,47 +769,8 @@ function accountControls(busy) {
   accountBusy = busy;
   for (const button of accountDialog.querySelectorAll('button')) button.disabled = busy;
 }
-function confirmRecoveryClose() {
-  return recoveryPanel.hidden || window.confirm('Have you safely saved your recovery code? It will not be shown again.');
-}
-accountDialog.addEventListener('cancel', event => { if (accountBusy || !confirmRecoveryClose()) event.preventDefault(); });
-async function authenticate(form, creating) {
-  if (accountBusy || (creating && (!communityEnabled || !legacySignup))) return;
-  const token = consumeAuthChallenge();
-  if (!token) return;
-  ++accountRequest;
-  const data = {...Object.fromEntries(new FormData(form)), turnstileToken: token};
-  form.reset();
-  accountControls(true);
-  accountStatus.textContent = creating ? 'Creating account…' : 'Signing in…';
-  try {
-    const result = await api(creating ? '/api/account' : '/api/login', {method:'POST', data});
-    updateAccount(result.account);
-    if (!account) throw new Error('Account could not be loaded.');
-    clearRecovery();
-    if (creating && typeof result.recoveryCode === 'string' && accountDialog.open) {
-      recoveryCode = result.recoveryCode;
-      recoveryText.textContent = recoveryCode;
-      recoveryPanel.hidden = false;
-    }
-    accountStatus.textContent = creating ? 'Account created.' : 'Signed in.';
-    if (view === 'community') loadCommunity();
-  } catch (error) { accountStatus.textContent = error.message; }
-  finally { resetAuthChallenge(); accountControls(false); }
-}
-createForm.addEventListener('submit', event => { event.preventDefault(); authenticate(createForm, true); });
-loginForm.addEventListener('submit', event => { event.preventDefault(); authenticate(loginForm, false); });
-document.querySelector('#copy-recovery').addEventListener('click', async () => {
-  if (!recoveryCode) return;
-  try { await navigator.clipboard.writeText(recoveryCode); accountStatus.textContent = 'Recovery code copied.'; }
-  catch { accountStatus.textContent = 'Select and copy the recovery code manually.'; }
-});
-document.querySelector('#dismiss-recovery').addEventListener('click', () => {
-  clearRecovery();
-  accountStatus.textContent = 'Recovery code hidden.';
-});
+accountDialog.addEventListener('cancel', event => { if (accountBusy) event.preventDefault(); });
 document.querySelector('#account-mine').addEventListener('click', () => {
-  if (!recoveryPanel.hidden && !window.confirm('Have you safely saved your recovery code? It will not be shown again.')) return;
   accountDialog.close();
   communitySort = 'mine';
   setView('community');
@@ -830,14 +783,13 @@ async function manageAccount(path, data, message) {
     await api(path, {method:'POST', data});
     updateAccount(null);
     submissionNotice = '';
-    clearRecovery();
-    accountStatus.textContent = message;
+      accountStatus.textContent = message;
     if (view === 'community') loadCommunity();
   } catch (error) { accountStatus.textContent = error.message; }
   finally { accountControls(false); }
 }
 document.querySelector('#logout-all-button').addEventListener('click', async () => {
-  if (!confirmRecoveryClose() || !window.confirm('Sign out of One Shot on all devices?')) return;
+  if (!window.confirm('Sign out of One Shot on all devices?')) return;
   await manageAccount('/api/logout-all', undefined, 'Signed out on all devices. Your private library is unchanged.');
 });
 document.querySelector('#delete-account-button').addEventListener('click', async () => {
@@ -845,15 +797,13 @@ document.querySelector('#delete-account-button').addEventListener('click', async
   await manageAccount('/api/delete-account', {confirm:true}, 'One Shot account and associated active database records deleted. Your private library is unchanged.');
 });
 document.querySelector('#logout-button').addEventListener('click', async () => {
-  if (!recoveryPanel.hidden && !window.confirm('Have you safely saved your recovery code? It will not be shown again.')) return;
   ++accountRequest;
   accountControls(true);
   try {
     await api('/api/logout', {method:'POST'});
     updateAccount(null);
     submissionNotice = '';
-    clearRecovery();
-    accountStatus.textContent = 'Signed out. Your private library is unchanged.';
+      accountStatus.textContent = 'Signed out. Your private library is unchanged.';
     if (view === 'community') loadCommunity();
   } catch (error) { accountStatus.textContent = error.message; }
   finally { accountControls(false); }

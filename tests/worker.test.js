@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import worker, {cleanup} from '../server/worker.js';
 import {authRoute} from '../server/auth.js';
-import {verifyTurnstile} from '../server/turnstile.js';
+import {verifyTurnstile,checkTurnstile} from '../server/turnstile.js';
 import {readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 
@@ -177,4 +177,29 @@ test('private test launch requires explicit mode and valid allowlist; ordinary s
   assert.equal((await f.call('/api/shots','POST',prompt,ordinary)).status,401);
   f.env.SUPABASE_PROVIDERS='google,github';
   assert.equal((await config()).communityEnabled,false);
+});
+
+test('retired recovery routes cannot issue or rotate credentials',async()=>{
+  const f=fixture();
+  const session=await f.account('sample_a');
+  for(const path of ['/api/account','/api/login','/api/recovery/rotate']){
+    const response=await f.call(path,'POST',{recoveryCode:'synthetic'},session);
+    assert.equal(response.status,403);
+    assert.equal(response.headers.get('Set-Cookie'),null);
+  }
+});
+test('security diagnostic codes distinguish only fixed safe categories',async()=>{
+  const f=fixture(), request=new Request('https://one-shot.example'), token='synthetic-token';
+  for(const [result, reason] of [
+    [{success:false,'error-codes':['invalid-input-secret','secret-text']},'challenge_secret'],
+    [{success:false,'error-codes':['timeout-or-duplicate']},'challenge'],
+    [{success:true,action:'unexpected',hostname:'one-shot.example'},'challenge_action'],
+    [{success:true,action:'oneshot_auth',hostname:'wrong.example'},'challenge_hostname'],
+    [{success:false,'error-codes':['internal-error']},'challenge_unavailable']
+  ]){
+    assert.deepEqual(await checkTurnstile(request,f.env,token,async()=>Response.json(result)),{ok:false,reason});
+  }
+  const response=await f.call('/api/auth/google','POST',{turnstileToken:token},undefined,'null');
+  assert.equal(response.status,403);
+  assert.equal((await response.json()).reason,'origin');
 });
