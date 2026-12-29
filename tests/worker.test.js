@@ -25,7 +25,7 @@ function fixture() {
     }
   };
   let aiCalls=0;
-  const env={DB,COMMUNITY_ENABLED:'true',RATE_LIMIT_SECRET:'synthetic-test-only-credential-not-real',
+  const env={DB,COMMUNITY_ENABLED:'true',COMMUNITY_ACCESS:'public',RATE_LIMIT_SECRET:'synthetic-test-only-credential-not-real',
     SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_test_only',
     SUPABASE_SITE_ORIGIN:'https://one-shot.example',TURNSTILE_SITE_KEY:'synthetic_site_key',
     TURNSTILE_SECRET_KEY:'synthetic-secret-not-real',AI:{run:async()=>{aiCalls++;return {response:{score:80,summary:'A clear task.',suggestions:[{
@@ -150,4 +150,31 @@ test('Turnstile verifier fails closed, checks action and hostname, never returns
   assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>Response.json({success:true,action:'wrong',hostname:'one-shot.example'})),false);
   assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>Response.json({success:true,action:'oneshot_auth',hostname:'another.example'})),false);
   assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>{throw Error('private details');}),false);
+});
+
+test('private test launch requires explicit mode and valid allowlist; ordinary sessions are not accepted',async()=>{
+  const f=fixture();
+  const ordinary=await f.account('sample_a');
+  const config=async()=>await (await f.call('/api/auth/providers')).json();
+  delete f.env.COMMUNITY_ACCESS;
+  assert.equal((await config()).communityEnabled,false);
+  f.env.COMMUNITY_ACCESS='private-test';
+  f.env.SUPABASE_PROVIDERS='google';
+  assert.equal((await config()).communityEnabled,false);
+  f.env.TEST_USER_EMAILS='invalid';
+  assert.equal((await config()).communityEnabled,false);
+  f.env.TEST_USER_EMAILS='allowed@example.invalid';
+  f.env.COMMUNITY_ENABLED='false';
+  assert.equal((await config()).privateTestConfigured,true);
+  assert.equal((await config()).communityEnabled,false);
+  f.env.COMMUNITY_ENABLED='true';
+  const enabled=await config();
+  assert.equal(enabled.communityEnabled,true);
+  assert.equal(enabled.accessMode,'private-test');
+  assert.ok(!JSON.stringify(enabled).includes(f.env.TEST_USER_EMAILS));
+  assert.equal((await (await f.call('/api/me','GET',undefined,ordinary)).json()).account,null);
+  assert.equal((await f.call('/api/review','POST',prompt,ordinary)).status,401);
+  assert.equal((await f.call('/api/shots','POST',prompt,ordinary)).status,401);
+  f.env.SUPABASE_PROVIDERS='google,github';
+  assert.equal((await config()).communityEnabled,false);
 });

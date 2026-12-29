@@ -57,7 +57,7 @@ Official setup guides: [Google](https://supabase.com/docs/guides/auth/social-log
 
 ### Security launch gate (default: read-only)
 
-The public library, prompt copying and browser-local private library remain accessible without registration. Registration, social sign-in, AI review and new public contributions are disabled unless all required configuration is present and `COMMUNITY_ENABLED` is explicitly set to `true`. New recovery-code registrations are never open on the public Worker. Existing recovery-code users may sign in to manage their account once Turnstile and throttling are configured. During maintenance social sign-in is paused; signed-in users may still withdraw/delete their data or sign out.
+The public library, prompt copying and browser-local private library remain accessible without registration. Registration, social sign-in, AI review and new public contributions are disabled unless all required configuration is present and `COMMUNITY_ENABLED` is explicitly set to `true` with an explicit valid `COMMUNITY_ACCESS` mode. New recovery-code registrations are never open on the public Worker. Existing recovery-code users may sign in to manage their account once Turnstile and throttling are configured. During maintenance social sign-in is paused; signed-in users may still withdraw/delete their data or sign out.
 
 In Cloudflare **Turnstile**, create a Free managed widget restricted to the exact One Shot hostname. Leave pre-clearance disabled. Add the following Worker variables directly in the dashboard:
 
@@ -66,7 +66,11 @@ In Cloudflare **Turnstile**, create a Free managed widget restricted to the exac
 | `RATE_LIMIT_SECRET` | Secret | Random value with at least 32 characters; never put it in GitHub or chat. HMAC fingerprints scoped to purpose and time window, not raw IPs, enforce network limits. |
 | `TURNSTILE_SITE_KEY` | Text | Public widget site key |
 | `TURNSTILE_SECRET_KEY` | Secret | Server-only widget verification key |
-| `COMMUNITY_ENABLED` | Text | Leave unset or `false` until controlled production tests are ready; `true` enables registration and contributions only with valid config. |
+| `COMMUNITY_ENABLED` | Text | Leave unset or `false` until controlled tests are ready; `true` enables registration and contributions only with valid config. |
+| `COMMUNITY_ACCESS` | Text | `private-test` for controlled Google sign-in, or `public` after release approval. Unset or invalid closes community access. |
+| `TEST_USER_EMAILS` | Secret | Comma-separated exact Google email addresses of consenting testers, up to 20. Only used during private testing. Never put these addresses in source code, screenshots or chat. |
+
+For controlled testing, set `SUPABASE_PROVIDERS=google`, `COMMUNITY_ACCESS=private-test` and configure the private allowlist while leaving `COMMUNITY_ENABLED=false`. Verify that the public `/api/auth/providers` endpoint has `privateTestConfigured:true` and `communityEnabled:false` before switching `COMMUNITY_ENABLED=true`. Google testing mode is not an access boundary for basic identity scopes. The server checks a confirmed Google identity against the allowlist before issuing a One Shot account/session; Supabase may still create an auth identity before One Shot denies access. Test sessions cannot be used after changing the allowlist or switching to public mode; old ordinary sessions cannot access private testing. The public API never returns the addresses. No recovery sign-in or recovery rotation is allowed in private-test mode. After testing, disable the gate before changing modes, remove the test allowlist, and only explicitly enable public mode once authorized.
 
 Turnstile tokens are verified with the official Siteverify endpoint, expected hostname and action before authentication; tokens are not stored. PKCE flow records are single-use, stored as digests for up to ten minutes and atomically consumed before token exchange. Auth and callback network quotas are independent; account and site-wide AI/submission quotas remain intentionally bounded. Rate limiting is not a complete DDoS defense and shared networks may share quotas.
 

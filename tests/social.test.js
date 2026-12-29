@@ -220,3 +220,37 @@ test('callbacks fail closed if the hosted project or production origin changes',
   const mock=providerMock(pkce.split('=')[1]);
   assert.equal((await f.call(path,'GET',{Cookie:pkce},mock.fetcher)).headers.get('Location'),'/?signin=success');
 });
+
+test('private test permits only verified Google identities on a private allowlist',async()=>{
+  const f=fixture();
+  f.env.COMMUNITY_ACCESS='private-test';
+  f.env.TEST_USER_EMAILS='allowed@example.invalid';
+  const verified={email:'allowed@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',
+    identities:[{provider:'google',identity_data:{email:'allowed@example.invalid',email_verified:true}}]};
+  for(const input of [
+    {email:'other@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',identities:verified.identities},
+    {...verified,email_confirmed_at:null},
+    {...verified,identities:[{provider:'google',identity_data:{email:verified.email,email_verified:false}}]},
+    {...verified,identities:[],user_metadata:{email:verified.email,email_verified:true}},
+  ]){
+    const pkce=(await f.call('/api/auth/google','POST')).headers.get('Set-Cookie').split(';')[0];
+    const mock=providerMock(pkce.split('=')[1],input);
+    const result=await f.call('/api/auth/callback?code=synthetic','GET',{Cookie:pkce},mock.fetcher);
+    assert.equal(result.headers.get('Location'),'/?signin=failed');
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM accounts').get().n,0);
+  }
+  const pkce=(await f.call('/api/auth/google','POST')).headers.get('Set-Cookie').split(';')[0];
+  const mock=providerMock(pkce.split('=')[1],verified);
+  const result=await f.call('/api/auth/callback?code=synthetic','GET',{Cookie:pkce},mock.fetcher);
+  assert.equal(result.headers.get('Location'),'/?signin=success');
+  const session=result.headers.getSetCookie().find(c=>c.startsWith('__Host-oneshot-session=')).split(';')[0];
+  const request=f.request('/api/me','GET',{Cookie:session});
+  assert.ok(await getAccount(request,f.env));
+  assert.equal(await getAccount(request,{...f.env,TEST_USER_EMAILS:'other@example.invalid'}),null);
+  assert.equal(await getAccount(request,{...f.env,COMMUNITY_ACCESS:'public'}),null);
+  const data=JSON.stringify(f.sqlite.prepare('SELECT * FROM accounts').all())+JSON.stringify(f.sqlite.prepare('SELECT * FROM sessions').all());
+  assert.ok(!data.includes(verified.email));
+  const logout=await authRoute(f.request('/api/logout','POST',{Cookie:session}),f.env,'/api/logout');
+  assert.equal(logout.status,200);
+  assert.equal(await getAccount(request,f.env),null);
+});

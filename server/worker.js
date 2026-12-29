@@ -2,6 +2,7 @@ import { firstShot } from '../seed.js';
 import { starterShots } from '../starter-shots.js';
 import { AUTH_SCHEMA_SQL, authRoute, getAccount, clientRateAllowed, validPublicAlias } from './auth.js';
 import { SOCIAL_SCHEMA_SQL, socialRoute, socialProviders } from './social.js';
+import { validAccessMode } from './access.js';
 import { turnstileSiteKey, verifyTurnstile } from './turnstile.js';
 import { validateSubmission, screenSubmission, reviewSubmission } from './review.js';
 
@@ -109,7 +110,7 @@ async function body(request) {
 function communityOpen(env) {
   return env.COMMUNITY_ENABLED === 'true' && !!turnstileSiteKey(env) &&
     typeof env.RATE_LIMIT_SECRET === 'string' && env.RATE_LIMIT_SECRET.length >= 32 &&
-    socialProviders(env).length > 0;
+    validAccessMode(env,socialProviders(env));
 }
 const readOnly = () => error('Community registration and contributions are temporarily paused.',503);
 const clearSession = () => Response.json({ok:true},{headers:{
@@ -125,7 +126,8 @@ async function api(request, env, url) {
   await init(db);
   const enabled=communityOpen(env);
   if(path==='/api/auth/providers'&&method==='GET') return json({
-    providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env)
+    providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env),
+    accessMode:enabled?env.COMMUNITY_ACCESS:'closed',privateTestConfigured:env.COMMUNITY_ACCESS==='private-test'&&validAccessMode(env,socialProviders(env))
   });
   // Disable public recovery-code registration; legacy codes remain usable for existing accounts.
   if(path==='/api/account'&&method==='POST') return error('New registrations use social sign-in.',403);

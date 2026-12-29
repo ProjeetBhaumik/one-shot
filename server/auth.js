@@ -1,6 +1,7 @@
 // One Shot account and session management. The recovery code is a bearer
 // credential; only its SHA-256 digest is persisted. No password or email needed.
 import { screenSubmission } from './review.js';
+import { testEmails } from './access.js';
 
 const COOKIE = '__Host-oneshot-session';
 const SESSION_AGE = 7 * 24 * 60 * 60;
@@ -53,6 +54,16 @@ function randomToken(prefix) {
 async function digest(value) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Private-test sessions cannot be used in public mode (or after the
+// allowlist changes), and ordinary sessions cannot be used in private tests.
+async function sessionDigest(token, env) {
+  if(env.COMMUNITY_ACCESS !== 'private-test') return digest(token);
+  const emails=testEmails(env);
+  if(!emails || typeof env.RATE_LIMIT_SECRET!=='string'||env.RATE_LIMIT_SECRET.length<32)
+    return null;
+  return digest(JSON.stringify(['private-test-session-v1',token,emails,env.RATE_LIMIT_SECRET]));
 }
 
 function cookie(token, maxAge = SESSION_AGE) {
@@ -211,11 +222,13 @@ function publicAccount(row) {
 export async function getAccount(request, env) {
   const token = sessionToken(request);
   if (!token) return null;
+  const tokenHash=await sessionDigest(token,env);
+  if(!tokenHash) return null;
   const result = await env.DB.prepare(
     `SELECT a.id, a.alias FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ? AND s.expires_at > ?`
-  ).bind(await digest(token), nowSeconds()).first();
+  ).bind(tokenHash, nowSeconds()).first();
   return result ? publicAccount(result) : null;
 }
 
@@ -278,10 +291,11 @@ async function login(request, env) {
   return json({ account: publicAccount(row) }, 200, { 'Set-Cookie': cookie(token) });
 }
 
-async function logout(request, db) {
+async function logout(request, env) {
+  const db=env.DB;
   const token = sessionToken(request);
   if (token) {
-    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run();
+    await db.prepare('DELETE FROM sessions WHERE token_hash IN (?,?)').bind(await digest(token),await sessionDigest(token,env)).run();
   }
   return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
 }
@@ -303,8 +317,8 @@ export async function authRoute(request, env, path) {
   try {
     switch (path) {
       case '/api/account': return env.SUPABASE_URL ? fail('Use social sign-in to create an account.', 403) : await signup(request, env);
-      case '/api/login': return await login(request, env);
-      case '/api/logout': return await logout(request, env.DB);
+      case '/api/login': return env.COMMUNITY_ACCESS==='private-test'?fail('Use approved Google sign-in during private testing.',403):await login(request, env);
+      case '/api/logout': return await logout(request, env);
       case '/api/logout-all': {
         const account=await getAccount(request,env);
         if(!account) return fail('Sign in to continue.',401);
@@ -312,6 +326,7 @@ export async function authRoute(request, env, path) {
         return json({ok:true},200,{'Set-Cookie':cookie('',0)});
       }
       case '/api/recovery/rotate': {
+        if(env.COMMUNITY_ACCESS==='private-test') return fail('Unavailable during private testing.',403);
         const account=await getAccount(request,env);
         if(!account) return fail('Sign in to continue.',401);
         // Social accounts have no usable recovery credential.
@@ -365,12 +380,14 @@ export async function createSocialSession(request, env, project, subject) {
   const token = randomToken('oss_');
   const oldToken = sessionToken(request);
   const now = nowSeconds();
+  const tokenHash=await sessionDigest(token,env);
+  if(!tokenHash) throw new Error('Session unavailable');
   const statements = [
     env.DB.prepare('INSERT OR IGNORE INTO accounts(id,alias,recovery_hash,created_at) VALUES (?,?,?,?)')
       .bind(id,alias,inaccessibleRecovery,now),
-    newSessionStatement(env.DB,await digest(token),id,now+SESSION_AGE)
+    newSessionStatement(env.DB,tokenHash,id,now+SESSION_AGE)
   ];
-  if (oldToken) statements.push(env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await digest(oldToken)));
+  if (oldToken) statements.push(env.DB.prepare('DELETE FROM sessions WHERE token_hash IN (?,?)').bind(await digest(oldToken),await sessionDigest(oldToken,env)));
   await env.DB.batch(statements);
   return cookie(token);
 }

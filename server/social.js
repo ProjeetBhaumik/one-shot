@@ -1,5 +1,6 @@
 // Server-side Supabase Auth PKCE. No provider secret or Supabase service-role key.
 import { createSocialSession, clientRateAllowed } from './auth.js';
+import { allowedTestIdentity } from './access.js';
 
 const COOKIE = '__Host-oneshot-pkce';
 const PROVIDERS = new Set(['google', 'github']);
@@ -110,6 +111,7 @@ async function callback(request,cfg,env,fetcher) {
     if(typeof user.id!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)||
       !Array.isArray(user.app_metadata?.providers)||!user.app_metadata.providers.includes(flow.provider))
       return callbackResult(false);
+    if(env.COMMUNITY_ACCESS==='private-test'&&!allowedTestIdentity(env,user,flow.provider)) return callbackResult(false);
     const session=await createSocialSession(request,env,cfg.base,user.id);
     return callbackResult(true,session);
   } catch { return callbackResult(false); }
