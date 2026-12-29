@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f1e8">
 <meta name="description" content="Find and reuse AI prompts for the task at hand.">
-<title>One Shot — A prompt library</title>
+<title>One Shot | A prompt library</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -15,7 +15,9 @@
     <a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a>
     <nav aria-label="Main navigation">
       <button class="nav-tab" type="button" id="discover-tab" aria-pressed="true">Discover</button>
+      <button class="nav-tab" type="button" id="community-tab" aria-pressed="false">Community</button>
       <button class="nav-tab" type="button" id="private-tab" aria-pressed="false">My Shots</button>
+      <button class="nav-tab" type="button" id="account-button">Account</button>
       <button class="button primary" data-new><span aria-hidden="true">+</span> New Shot</button>
     </nav>
   </div>
@@ -43,6 +45,18 @@
       <div class="private-actions"><button class="button secondary" id="export-private" type="button">Export backup</button><button class="button secondary" id="import-private" type="button">Import backup</button><input type="file" id="backup-file" accept="application/json,.json" hidden></div>
       <p class="muted" id="private-status" role="status"></p>
     </div>
+    <div id="community-tools" hidden>
+      <div class="community-bar">
+        <div class="private-actions" aria-label="Community ordering" role="group">
+          <button class="filter" id="trending-tab" type="button" aria-pressed="true">Trending</button>
+          <button class="filter" id="latest-tab" type="button" aria-pressed="false">Latest</button>
+          <button class="filter" id="mine-tab" type="button" aria-pressed="false">My submissions</button>
+        </div>
+        <button class="button primary" id="submit-public" type="button">Submit a Shot</button>
+      </div>
+      <p class="privacy-note" id="community-note">Trending counts signed-in copies of public Shots during the last 7 days, once per account and Shot per day. Private copies are never tracked.</p>
+      <p class="community-status" id="community-status" role="status"></p>
+    </div>
     <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
     <div class="shots" id="shots"></div>
   </section>
@@ -54,9 +68,10 @@
     <div class="eyebrow" id="detail-category"></div>
     <h2 id="detail-title"></h2>
     <p id="detail-description" class="muted"></p>
+    <p id="detail-public-meta" class="muted" hidden></p>
     <h3>Full prompt</h3>
     <pre tabindex="0" id="detail-content" aria-label="Full prompt"></pre>
-    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><span id="copy-status" role="status"></span></div>
+    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><button class="button secondary" type="button" id="submit-copy" hidden>Submit a public copy</button><button class="button secondary" type="button" id="share-shot" hidden>Copy public link</button><button class="button secondary danger" type="button" id="withdraw-shot" hidden>Withdraw submission</button><span id="copy-status" role="status"></span></div>
   </div>
 </dialog>
 <dialog id="publish" aria-labelledby="publish-title">
@@ -71,6 +86,62 @@
       <label>Prompt content<textarea name="content" required rows="6" placeholder="Paste the full prompt."></textarea></label>
       <p id="publish-error" role="alert" hidden></p>
       <div class="dialog-actions"><button class="button primary" type="submit">Save private Shot</button><button class="button secondary" type="button" data-close>Cancel</button></div>
+    </form>
+  </div>
+</dialog>
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close account">×</button>
+    <h2 id="account-title">Community account</h2>
+    <p class="muted">Use a public alias instead of your real name or email. Your private library stays in this browser, separate from your account.</p>
+    <div id="account-signed-in" hidden>
+      <p id="account-identity"></p>
+      <button class="button secondary" id="account-mine" type="button">My submissions</button>
+      <button class="button secondary" id="logout-button" type="button">Sign out</button>
+    </div>
+    <div id="account-signed-out">
+      <form id="create-account-form">
+        <h3>Create an account</h3>
+        <label>Public alias<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off" placeholder="Choose a public pseudonym" title="3 to 30 letters, numbers, underscores or hyphens; start with a letter or number."></label>
+        <button class="button primary" type="submit">Create account</button>
+      </form>
+      <form id="login-form">
+        <h3>Already have an account?</h3>
+        <label>Recovery code<input name="recoveryCode" type="password" required maxlength="256" autocomplete="off" spellcheck="false"></label>
+        <button class="button secondary" type="submit">Sign in</button>
+      </form>
+    </div>
+    <section id="recovery-panel" class="review-box" hidden aria-labelledby="recovery-heading">
+      <h3 id="recovery-heading">Save your recovery code now</h3>
+      <p>It is your sign-in credential. It will not be shown again. Keep it in a password manager; never post it or share it.</p>
+      <pre id="recovery-code" tabindex="0"></pre>
+      <div class="dialog-actions"><button class="button secondary" id="copy-recovery" type="button">Copy code</button><button class="button primary" id="dismiss-recovery" type="button">I've saved it</button></div>
+    </section>
+    <p id="account-status" class="community-status" role="status"></p>
+  </div>
+</dialog>
+<dialog id="submission-dialog" aria-labelledby="submission-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close public submission">×</button>
+    <div class="eyebrow">Community · public submission</div>
+    <h2 id="submission-title">Submit a Shot</h2>
+    <p class="privacy-note">Your private library is never uploaded automatically. Only this separate draft will be sent when you request a review or explicitly submit it. Remove names, passwords, API keys and any confidential information first.</p>
+    <form id="submission-form">
+      <label>Title<input name="title" required maxlength="100" placeholder="Give your prompt a name"></label>
+      <label>Description<textarea name="description" required maxlength="400" rows="2" placeholder="What is this useful for?"></textarea></label>
+      <label>Category<input name="category" required maxlength="40" list="categories" placeholder="e.g. Product building"></label>
+      <label>Prompt content<textarea name="content" required maxlength="12000" rows="7" placeholder="Paste the full prompt."></textarea></label>
+      <div class="review-box">
+        <h3>AI prompt judge (optional)</h3>
+        <p class="muted">Get an AI quality assessment and proposed improvements. You decide what to keep. A model score is guidance, not a guarantee.</p>
+        <label class="check-label"><input type="checkbox" id="review-consent"> I consent to sending this draft to One Shot's AI review service.</label>
+        <button class="button secondary" type="button" id="request-review">Review and improve</button>
+        <p class="community-status" id="review-status" role="status"></p>
+        <div id="review-result" hidden></div>
+      </div>
+      <label class="check-label"><input type="checkbox" id="submission-consent" required> I confirm this draft contains no confidential or personal information and consent to its submission for public publication under my alias, subject to moderation.</label>
+      <p id="submission-status" class="community-status" role="status"></p>
+      <div class="dialog-actions"><button class="button primary" type="submit">Submit for publication</button><button class="button secondary" type="button" data-close>Cancel</button></div>
     </form>
   </div>
 </dialog>

@@ -217,3 +217,35 @@ textarea { resize: vertical; }
   .nav nav { width: 100%; justify-content: space-between; }
   .nav .button { min-height: 36px; }
 }
+
+/* Community account, submissions and review use the same newsprint index. */
+.community-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.community-status { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; margin: 10px 0; }
+.community-status:empty { display: none; }
+#community-note { margin-bottom: 10px; }
+#detail-public-meta { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+#account-signed-out form + form { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 10px; }
+#account-signed-out button { justify-self: start; }
+#account-identity { overflow-wrap: anywhere; }
+.review-box { border: 1px solid var(--line); background: var(--field); padding: 16px; }
+.review-box h3 { margin-top: 0; }
+.review-box p { margin-bottom: 10px; font-size: 14px; }
+.review-box .button { margin-top: 10px; }
+.check-label { display: flex; align-items: flex-start; gap: 9px; font: 400 14px/1.5 system-ui, sans-serif; }
+.check-label input { flex: 0 0 19px; width: 19px; height: 19px; margin: 1px 0 0; accent-color: var(--ink); }
+#review-result { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; overflow-wrap: anywhere; }
+.review-score { font: 400 32px/1.2 var(--serif); letter-spacing: -.04em; }
+.review-suggestion { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+.review-suggestion h4 { margin: 0 0 8px; font: 700 14px/1.4 var(--mono); }
+.review-suggestion pre { max-height: 160px; font-size: 13px; padding: 10px; }
+.review-suggestion .dialog-actions { gap: 8px; }
+#recovery-code { user-select: text; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+@media (max-width: 700px) {
+  .nav { flex-wrap: wrap; padding-block: 12px; gap: 13px; }
+  .nav nav { gap: 12px; flex-wrap: wrap; }
+}
+@media (max-width: 410px) {
+  .nav nav { justify-content: flex-start; }
+  .community-bar { align-items: flex-start; flex-direction: column; }
+}

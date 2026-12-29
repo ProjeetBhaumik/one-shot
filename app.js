@@ -23,6 +23,23 @@ const privateTools = document.querySelector('#private-tools');
 const privateStatus = document.querySelector('#private-status');
 const discoverTab = document.querySelector('#discover-tab');
 const privateTab = document.querySelector('#private-tab');
+const communityTab = document.querySelector('#community-tab');
+const communityTools = document.querySelector('#community-tools');
+const communityStatus = document.querySelector('#community-status');
+const submitCopy = document.querySelector('#submit-copy');
+const shareShot = document.querySelector('#share-shot');
+const withdrawShot = document.querySelector('#withdraw-shot');
+const publicMeta = document.querySelector('#detail-public-meta');
+const accountDialog = document.querySelector('#account-dialog');
+const submissionDialog = document.querySelector('#submission-dialog');
+const publicShotRecords = new WeakSet();
+const ownedShotRecords = new WeakSet();
+let communityShots = [];
+let communitySort = 'trending';
+let communityRequest = 0;
+let submissionNotice = '';
+let account = null;
+let accountRequest = 0;
 const saveCopy = document.querySelector('#save-copy');
 const editShot = document.querySelector('#edit-shot');
 const deleteShot = document.querySelector('#delete-shot');
@@ -39,6 +56,7 @@ function readLocalShots() {
 
 function libraryShots() {
   if (view === 'discover') return builtInShots;
+  if (view === 'community') return communityShots;
   try {
     return readLocalShots();
   } catch {
@@ -53,18 +71,26 @@ function setView(next, focus = true) {
   findingBest = false;
   search.value = '';
   const personal = view === 'private';
-  discoverTab.setAttribute('aria-pressed', String(!personal));
-  privateTab.setAttribute('aria-pressed', String(personal));
-  document.querySelector('#hero-title').textContent = personal ? 'My Shots' : 'What do you want to do?';
+  const community = view === 'community';
+  for (const [tab, name] of [[discoverTab, 'discover'], [privateTab, 'private'], [communityTab, 'community']]) {
+    tab.setAttribute('aria-pressed', String(view === name));
+  }
+  document.querySelector('#hero-title').textContent = personal ? 'My Shots' : community ? 'Community' : 'What do you want to do?';
   document.querySelector('#hero-intro').textContent = personal
     ? 'Your own prompts, ready whenever you need them.'
+    : community ? 'Find prompts shared by other people, or contribute one of your own.'
     : 'Find a prompt for a task, or save one you’d use again.';
-  document.querySelector('#library-title').textContent = personal ? 'Private library' : 'Browse Shots';
-  search.placeholder = personal ? 'Search your private prompts' : 'e.g. Help me build a web app';
+  document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Browse Shots';
+  search.placeholder = personal ? 'Search your private prompts' : community ? 'Search public Shots' : 'e.g. Help me build a web app';
   privateTools.hidden = !personal;
+  communityTools.hidden = !community;
   privateStatus.textContent = '';
-  render();
-  if (focus) (personal ? privateTab : discoverTab).focus();
+  if (!community) communityRequest++;
+  if (community) {
+    communityShots = [];
+    loadCommunity();
+  } else render();
+  if (focus) (personal ? privateTab : community ? communityTab : discoverTab).focus();
 }
 
 const normalize = value => value.trim().toLowerCase();
@@ -82,6 +108,11 @@ function makeCard(shot) {
   origin.textContent = 'Private';
   if (builtInIds.has(shot.id)) origin.textContent = 'Starter Shot';
   if (shot.id === firstShot.id) origin.textContent = 'Original Shot';
+  if (publicShotRecords.has(shot)) {
+    if (!builtInIds.has(shot.id)) origin.textContent = 'By ' + shot.author;
+    if (ownedShotRecords.has(shot)) origin.textContent = shotStatus(shot.status);
+    else if (typeof shot.copyCount === 'number') origin.textContent += ' · ' + shot.copyCount + ' copies / 7 days';
+  }
   card.querySelector('.shot-title').textContent = shot.title;
   card.querySelector('.shot-description').textContent = shot.description;
   const button = card.querySelector('button');
@@ -128,7 +159,8 @@ function render() {
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = view === 'private' && shots.length === 0
-      ? 'Your private library is empty. ' : 'No Shots match your search. ';
+      ? 'Your private library is empty. ' : view === 'community' && shots.length === 0
+        ? 'No community Shots to show. ' : 'No Shots match your search. ';
     const reset = document.createElement('button');
     reset.textContent = view === 'private' && shots.length === 0 ? 'Create your first Shot' : 'Clear filters';
     reset.addEventListener('click', () => {
@@ -160,6 +192,16 @@ function renderRecommendation(shots) {
   if (best) recommendation.append(makeCard(best.shot));
 }
 
+function isPrivateShot(shot) {
+  return !builtInIds.has(shot.id) && !publicShotRecords.has(shot);
+}
+function isPublishedShot(shot) {
+  return publicShotRecords.has(shot) && (!ownedShotRecords.has(shot) || shot.status === 'published');
+}
+function shotStatus(status) {
+  return ({pending: 'Pending moderation', published: 'Published', rejected: 'Not approved', withdrawn: 'Withdrawn'})[status] || 'Submission';
+}
+
 function openShot(shot, trigger) {
   currentShot = shot;
   focusReturn = trigger;
@@ -168,10 +210,20 @@ function openShot(shot, trigger) {
   document.querySelector('#detail-category').textContent = shot.category;
   document.querySelector('#detail-description').textContent = shot.description;
   promptText.textContent = shot.content;
-  const personal = !builtInIds.has(shot.id);
+  const personal = isPrivateShot(shot);
   saveCopy.hidden = personal;
   editShot.hidden = !personal;
   deleteShot.hidden = !personal;
+  submitCopy.hidden = !personal;
+  const shared = isPublishedShot(shot);
+  shareShot.hidden = !(shared || builtInIds.has(shot.id));
+  withdrawShot.hidden = !ownedShotRecords.has(shot) || !['pending', 'published'].includes(shot.status);
+  publicMeta.hidden = !publicShotRecords.has(shot);
+  publicMeta.textContent = publicShotRecords.has(shot) ? (
+    (ownedShotRecords.has(shot) ? shotStatus(shot.status) : 'By ' + shot.author)
+    + (shot.reviewed ? ' · AI review' : '')
+  ) : '';
+  if (shared || builtInIds.has(shot.id)) setPublicUrl(shot.id);
   detail.showModal();
   promptText.scrollTop = 0;
 }
@@ -181,6 +233,9 @@ document.querySelector('#copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(shot.content);
     if (currentShot === shot && detail.open) copyStatus.textContent = 'Copied to clipboard.';
+    if (account && (isPublishedShot(shot) || builtInIds.has(shot.id))) {
+      void api('/api/shots/' + encodeURIComponent(shot.id) + '/copy', {method: 'POST'}).catch(() => {});
+    }
   } catch {
     if (currentShot !== shot || !detail.open) return;
     const range = document.createRange();
@@ -209,18 +264,19 @@ function openEditor(source, edit = false) {
 
 discoverTab.addEventListener('click', () => setView('discover'));
 privateTab.addEventListener('click', () => setView('private'));
+communityTab.addEventListener('click', () => setView('community'));
 for (const button of document.querySelectorAll('[data-new]')) {
   button.addEventListener('click', () => openEditor());
 }
 
 saveCopy.addEventListener('click', () => {
-  if (currentShot && builtInIds.has(currentShot.id)) openEditor(currentShot);
+  if (currentShot && !isPrivateShot(currentShot)) openEditor(currentShot);
 });
 editShot.addEventListener('click', () => {
-  if (currentShot && !builtInIds.has(currentShot.id)) openEditor(currentShot, true);
+  if (currentShot && isPrivateShot(currentShot)) openEditor(currentShot, true);
 });
 deleteShot.addEventListener('click', () => {
-  if (!currentShot || builtInIds.has(currentShot.id)) return;
+  if (!currentShot || !isPrivateShot(currentShot)) return;
   if (!window.confirm('Delete this private Shot from this browser? Export a backup first if you want to keep it.')) return;
   try {
     writePrivate(localStorage, readLocalShots().filter(shot => shot.id !== currentShot.id));
@@ -268,10 +324,15 @@ backupFile.addEventListener('change', async () => {
   }
 });
 for (const button of document.querySelectorAll('[data-close]')) {
-  button.addEventListener('click', () => button.closest('dialog').close());
+  button.addEventListener('click', () => {
+    const modal = button.closest('dialog');
+    if (modal === accountDialog && !confirmRecoveryClose()) return;
+    modal.close();
+  });
 }
 detail.addEventListener('close', () => {
-  if (!publish.open && focusReturn?.isConnected) focusReturn.focus();
+  clearPublicUrl();
+  if (!publish.open && !submissionDialog.open && focusReturn?.isConnected) focusReturn.focus();
 });
 
 form.addEventListener('input', event => event.target.setCustomValidity(''));
@@ -327,9 +388,478 @@ window.addEventListener('storage', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
-      detail.open || publish.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
+      detail.open || publish.open || accountDialog.open || submissionDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
   event.preventDefault();
   search.focus();
 });
 
+
+// Public services are isolated from the local-only library. Only explicit form actions
+// send draft fields. No recovery credential or public/private prompt is placed in URLs.
+async function api(path, {method = 'GET', data} = {}) {
+  const options = { method, credentials: 'same-origin', cache: 'no-store',
+    headers: { Accept: 'application/json' } };
+  if (data !== undefined) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch(path, options);
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('application/json')) throw new Error('Community services are not available.');
+  const result = await response.json();
+  if (!response.ok) {
+    // Do not surface raw provider/backend errors or user-supplied payloads.
+    const messages = {400: 'Please check the information entered.', 401: 'Please sign in first.',
+      403: 'This action is not permitted.', 404: 'This Shot is not available.',
+      409: 'This action could not be completed. Try again.', 413: 'This draft is too long.',
+      429: 'Too many requests. Please try again later.', 503: 'This service is temporarily unavailable.'};
+    let message = messages[response.status] || 'Unable to complete this request.';
+    if (response.status === 400 && Array.isArray(result.warnings) && result.warnings.length) {
+      message = 'Possible sensitive information detected. Replace contact details, keys, credentials and personal identifiers with generic placeholders.';
+    }
+    if (path === '/api/review' && response.status === 429) message = 'The free AI review limit has been reached. Try again later or edit manually.';
+    if (path === '/api/review' && response.status === 503) message = 'AI review is temporarily unavailable. You can still edit manually.';
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+const publicId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(id);
+
+function publicShot(raw, mine = false) {
+  if (!raw || !publicId(raw.id) || fields.some(key => typeof raw[key] !== 'string') ||
+      typeof raw.author !== 'string') return null;
+  const clean = {
+    id: raw.id, ...Object.fromEntries(fields.map(key => [key, raw[key]])), author: raw.author,
+    createdAt: raw.createdAt, copyCount: Number.isSafeInteger(raw.copyCount) && raw.copyCount >= 0 ? raw.copyCount : null,
+    reviewed: raw.reviewed === true, status: raw.status
+  };
+  publicShotRecords.add(clean);
+  if (mine) ownedShotRecords.add(clean);
+  return clean;
+}
+function setPublicUrl(id) {
+  if (!publicId(id)) return;
+  const url = new URL(location.href);
+  url.searchParams.set('shot', id);
+  history.replaceState(null, '', url);
+}
+function clearPublicUrl() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('shot')) return;
+  url.searchParams.delete('shot');
+  history.replaceState(null, '', url);
+}
+
+async function loadCommunity() {
+  const request = ++communityRequest;
+  const sort = communitySort;
+  const mine = sort === 'mine';
+  communityShots = [];
+  document.querySelector('#library-title').textContent = mine ? 'My submissions' : sort === 'trending' ? 'Trending Shots' : 'Latest Shots';
+  for (const [id, selected] of [['trending-tab', sort === 'trending'], ['latest-tab', sort === 'new'], ['mine-tab', mine]]) {
+    document.querySelector('#' + id).setAttribute('aria-pressed', String(selected));
+  }
+  communityStatus.textContent = 'Loading community Shots…';
+  if (!mine) submissionNotice = '';
+  render();
+  try {
+    const data = await api(mine ? '/api/mine' : '/api/shots?sort=' + sort);
+    if (request !== communityRequest || view !== 'community') return;
+    if (!Array.isArray(data.shots)) throw new Error('Invalid response');
+    const seen = new Set();
+    communityShots = data.shots.map(shot => publicShot(shot, mine)).filter(shot => {
+      if (!shot || seen.has(shot.id)) return false;
+      seen.add(shot.id);
+      return true;
+    });
+    communityStatus.textContent = mine && submissionNotice ? submissionNotice : mine && !communityShots.length
+      ? 'No submissions yet. Use Submit a Shot to contribute.'
+      : sort === 'trending' && !communityShots.some(shot => shot.copyCount > 0)
+        ? 'No public copy activity yet. Rankings will update when signed-in users copy Shots.'
+        : '';
+    render();
+  } catch (error) {
+    if (request !== communityRequest || view !== 'community') return;
+    // Do not present offline built-ins as community results or fabricated trends.
+    communityStatus.textContent = mine && submissionNotice ? submissionNotice + ' Could not refresh your submissions.' : mine && error.status === 401 ? 'Sign in to see your submissions.'
+      : 'Community is temporarily unavailable. Discover and My Shots still work in this browser.';
+    render();
+  }
+}
+for (const [id, sort] of [['trending-tab', 'trending'], ['latest-tab', 'new'], ['mine-tab', 'mine']]) {
+  document.querySelector('#' + id).addEventListener('click', () => {
+    communitySort = sort;
+    loadCommunity();
+  });
+}
+shareShot.addEventListener('click', async () => {
+  if (!currentShot || (!isPublishedShot(currentShot) && !builtInIds.has(currentShot.id))) return;
+  const url = new URL(location.origin + location.pathname);
+  url.searchParams.set('shot', currentShot.id);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    copyStatus.textContent = 'Public link copied.';
+  } catch {
+    copyStatus.textContent = 'Use the address bar to copy this public link.';
+  }
+});
+withdrawShot.addEventListener('click', async () => {
+  const shot = currentShot;
+  if (!shot || !ownedShotRecords.has(shot) || !window.confirm('Withdraw this submission from the public library? Copies already saved by other people cannot be recalled.')) return;
+  withdrawShot.disabled = true;
+  try {
+    await api('/api/shots/' + encodeURIComponent(shot.id) + '/withdraw', {method: 'POST'});
+    if (detail.open && currentShot === shot) detail.close();
+    if (view === 'community') {
+      communitySort = 'mine';
+      await loadCommunity();
+    }
+    communityStatus.textContent = 'Submission withdrawn.';
+  } catch (error) {
+    if (detail.open && currentShot === shot) copyStatus.textContent = error.message;
+  } finally { withdrawShot.disabled = false; }
+});
+
+const accountButton = document.querySelector('#account-button');
+const accountStatus = document.querySelector('#account-status');
+const recoveryPanel = document.querySelector('#recovery-panel');
+const recoveryText = document.querySelector('#recovery-code');
+const createForm = document.querySelector('#create-account-form');
+const loginForm = document.querySelector('#login-form');
+let recoveryCode = '';
+let accountBusy = false;
+function updateAccount(next) {
+  account = next && typeof next.id === 'string' && typeof next.alias === 'string' ? next : null;
+  accountButton.textContent = account ? 'Account ✓' : 'Account';
+  document.querySelector('#account-signed-in').hidden = !account;
+  document.querySelector('#account-signed-out').hidden = !!account;
+  document.querySelector('#account-identity').textContent = account ? 'Signed in as ' + account.alias : '';
+}
+async function refreshAccount() {
+  const request = ++accountRequest;
+  try {
+    const data = await api('/api/me');
+    if (request === accountRequest) updateAccount(data.account);
+  } catch {
+    if (request === accountRequest) updateAccount(null);
+  }
+}
+function clearRecovery() {
+  recoveryCode = '';
+  recoveryText.textContent = '';
+  recoveryPanel.hidden = true;
+}
+function openAccount(message = '') {
+  accountStatus.textContent = message;
+  if (!accountDialog.open) accountDialog.showModal();
+}
+accountButton.addEventListener('click', () => openAccount());
+accountDialog.addEventListener('close', () => {
+  clearRecovery();
+  createForm.reset();
+  loginForm.reset();
+  accountStatus.textContent = '';
+});
+function accountControls(busy) {
+  accountBusy = busy;
+  for (const button of accountDialog.querySelectorAll('button')) button.disabled = busy;
+}
+function confirmRecoveryClose() {
+  return recoveryPanel.hidden || window.confirm('Have you safely saved your recovery code? It will not be shown again.');
+}
+accountDialog.addEventListener('cancel', event => { if (accountBusy || !confirmRecoveryClose()) event.preventDefault(); });
+async function authenticate(form, creating) {
+  if (accountBusy) return;
+  ++accountRequest;
+  const data = Object.fromEntries(new FormData(form));
+  form.reset();
+  accountControls(true);
+  accountStatus.textContent = creating ? 'Creating account…' : 'Signing in…';
+  try {
+    const result = await api(creating ? '/api/account' : '/api/login', {method:'POST', data});
+    updateAccount(result.account);
+    if (!account) throw new Error('Account could not be loaded.');
+    clearRecovery();
+    if (creating && typeof result.recoveryCode === 'string' && accountDialog.open) {
+      recoveryCode = result.recoveryCode;
+      recoveryText.textContent = recoveryCode;
+      recoveryPanel.hidden = false;
+    }
+    accountStatus.textContent = creating ? 'Account created.' : 'Signed in.';
+    if (view === 'community') loadCommunity();
+  } catch (error) { accountStatus.textContent = error.message; }
+  finally { accountControls(false); }
+}
+createForm.addEventListener('submit', event => { event.preventDefault(); authenticate(createForm, true); });
+loginForm.addEventListener('submit', event => { event.preventDefault(); authenticate(loginForm, false); });
+document.querySelector('#copy-recovery').addEventListener('click', async () => {
+  if (!recoveryCode) return;
+  try { await navigator.clipboard.writeText(recoveryCode); accountStatus.textContent = 'Recovery code copied.'; }
+  catch { accountStatus.textContent = 'Select and copy the recovery code manually.'; }
+});
+document.querySelector('#dismiss-recovery').addEventListener('click', () => {
+  clearRecovery();
+  accountStatus.textContent = 'Recovery code hidden.';
+});
+document.querySelector('#account-mine').addEventListener('click', () => {
+  if (!recoveryPanel.hidden && !window.confirm('Have you safely saved your recovery code? It will not be shown again.')) return;
+  accountDialog.close();
+  communitySort = 'mine';
+  setView('community');
+});
+document.querySelector('#logout-button').addEventListener('click', async () => {
+  if (!recoveryPanel.hidden && !window.confirm('Have you safely saved your recovery code? It will not be shown again.')) return;
+  ++accountRequest;
+  accountControls(true);
+  try {
+    await api('/api/logout', {method:'POST'});
+    updateAccount(null);
+    submissionNotice = '';
+    clearRecovery();
+    accountStatus.textContent = 'Signed out. Your private library is unchanged.';
+    if (view === 'community') loadCommunity();
+  } catch (error) { accountStatus.textContent = error.message; }
+  finally { accountControls(false); }
+});
+
+const submissionForm = document.querySelector('#submission-form');
+const submissionStatus = document.querySelector('#submission-status');
+const reviewStatus = document.querySelector('#review-status');
+const reviewResult = document.querySelector('#review-result');
+const reviewConsent = document.querySelector('#review-consent');
+const publicationConsent = document.querySelector('#submission-consent');
+let submissionBusy = false;
+let draftVersion = 0;
+function resetReview() {
+  reviewResult.replaceChildren();
+  reviewResult.hidden = true;
+  reviewStatus.textContent = '';
+}
+function openSubmission(source) {
+  if (!account) {
+    openAccount('Sign in or create an account before submitting a public Shot.');
+    return;
+  }
+  submissionForm.reset();
+  resetReview();
+  submissionStatus.textContent = '';
+  ++draftVersion;
+  if (source) {
+    for (const field of fields) submissionForm.elements[field].value = source[field];
+  }
+  if (detail.open) detail.close();
+  submissionDialog.showModal();
+  submissionForm.elements.title.focus();
+}
+document.querySelector('#submit-public').addEventListener('click', () => openSubmission());
+submitCopy.addEventListener('click', () => {
+  if (!currentShot || !isPrivateShot(currentShot)) return;
+  // Explicit copy into a separate form only; this action makes no network request.
+  if (!account) {
+    detail.close();
+    openAccount('Sign in first, then reopen your private Shot and select Submit a public copy.');
+    return;
+  }
+  openSubmission(currentShot);
+});
+submissionDialog.addEventListener('close', () => {
+  submissionForm.reset();
+  resetReview();
+  submissionStatus.textContent = '';
+  ++draftVersion;
+});
+submissionDialog.addEventListener('cancel', event => { if (submissionBusy) event.preventDefault(); });
+function setSubmissionBusy(busy) {
+  submissionBusy = busy;
+  for (const control of submissionDialog.querySelectorAll('button, input, textarea')) control.disabled = busy || control.dataset.decided === 'true';
+}
+const localScreenRules = [
+  [/(?:[\w.%+-]{1,64})@[\w.-]{1,253}\.[a-z]{2,63}/i, 'Possible email address. Replace personal contact details with placeholders.'],
+  [/\+\d{1,3}(?:[ .()-]?\d){8,14}\b|(?:\(\d{3,5}\)|\b0\d{3,4})[ .-]?\d{3}[ .-]?\d{3,4}\b|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b/, 'Possible telephone number. Replace personal contact details with placeholders.'],
+  [/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:os[rs]_[a-z0-9_-]{43}(?![a-z0-9_-])|sk-(?:proj-|live-|test-)?[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|AIza[a-z0-9_-]{30,}|xox[baprs]-[a-z0-9-]{16,}|eyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,})/i, 'Possible credential or private key. Remove it rather than sharing it.'],
+  [/\b(?:api[_ -]?key|access[_ -]?token|client[_ -]?secret|password|secret[_ -]?key)\s*[:=]\s*["']?[a-z0-9_./+~-]{12,}|\bAuthorization\s*:\s*Bearer\s+[a-z0-9_./+~-]{12,}|https?:\/\/[^\s/@]+:[^\s/@]+@/i, 'Possible credential assignment or authenticated link. Remove it rather than sharing it.'],
+  [/(?:\/Users\/|\/home\/|[a-z]:\\Users\\)[^\s/\\]+/i, 'Possible personal computer path. Replace it with a generic path.'],
+  [/\b(?:\d{1,5}\s+[a-z][a-z0-9 .'-]{2,50}\s+(?:Street|St\.|Road|Rd\.|Lane|Drive|Avenue|Ave\.|Close|Way)\b)/i, 'Possible street address. Replace personal locations with placeholders.'],
+  [/\b(?:\d{3}-\d{2}-\d{4}|[a-z]{2}\d{6}[a-d])\b/i, 'Possible government identifier. Remove it rather than sharing it.'],
+];
+function draftWarnings(draft) {
+  const text = fields.map(field => draft[field]).join('\n');
+  return localScreenRules.filter(([pattern]) => pattern.test(text)).map(([, warning]) => warning);
+}
+function readSubmission() {
+  const draft = Object.fromEntries(fields.map(field => [field, submissionForm.elements[field].value]));
+  const limits = {title: 100, description: 400, category: 40, content: 12000};
+  for (const field of fields) {
+    const value = draft[field];
+    if (!value.trim() || value.length > limits[field]) {
+      const input = submissionForm.elements[field];
+      input.setCustomValidity('Enter ' + field + ' (up to ' + limits[field] + ' characters).');
+      input.reportValidity();
+      return null;
+    }
+    draft[field] = value.trim();
+  }
+  return draft;
+}
+function checkDraftPrivacy(draft, status) {
+  const warnings = draftWarnings(draft);
+  if (!warnings.length) return true;
+  status.textContent = warnings.join(' ') + ' This draft has not been sent.';
+  return false;
+}
+submissionForm.addEventListener('input', event => {
+  event.target.setCustomValidity?.('');
+  if (fields.includes(event.target.name)) {
+    draftVersion++;
+    publicationConsent.checked = false;
+    if (!reviewResult.hidden) reviewStatus.textContent = 'Draft changed since review. Review again if you want an updated assessment.';
+  }
+});
+function changeContent(content) {
+  submissionForm.elements.content.value = content;
+  draftVersion++;
+  publicationConsent.checked = false;
+  reviewStatus.textContent = 'Draft changed. Check the updated content before submitting.';
+}
+function addText(tag, value, parent, className) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = String(value ?? '');
+  parent.append(node);
+  return node;
+}
+function displayReview(result, reviewedDraft) {
+  resetReview();
+  reviewResult.hidden = false;
+  const value = Number(result.score);
+  if (!Number.isFinite(value) || value < 0 || value > 100 || !Array.isArray(result.suggestions)) {
+    resetReview();
+    reviewStatus.textContent = 'The reviewer returned an invalid result. No changes have been made.';
+    return;
+  }
+  addText('p', value + '/100', reviewResult, 'review-score');
+  addText('p', result.summary, reviewResult);
+  if (typeof result.model === 'string') addText('p', 'Model: ' + result.model, reviewResult, 'muted');
+  for (const suggestion of result.suggestions.slice(0, 20)) {
+    if (!suggestion || !['issue','original','replacement','reason'].every(key => typeof suggestion[key] === 'string')) continue;
+    const panel = document.createElement('article');
+    panel.className = 'review-suggestion';
+    reviewResult.append(panel);
+    addText('h4', suggestion.issue, panel);
+    addText('p', suggestion.reason, panel);
+    addText('p', 'Original', panel, 'muted');
+    addText('pre', suggestion.original || '(No matching excerpt)', panel);
+    addText('p', 'Suggested replacement', panel, 'muted');
+    addText('pre', suggestion.replacement || '(Remove excerpt)', panel);
+    const actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+    panel.append(actions);
+    const apply = addText('button', 'Accept change', actions, 'button secondary');
+    apply.type = 'button';
+    const reject = addText('button', 'Reject', actions, 'button secondary');
+    reject.type = 'button';
+    apply.addEventListener('click', () => {
+      const current = submissionForm.elements.content.value;
+      const first = current.indexOf(suggestion.original);
+      if (!suggestion.original || first < 0 || current.indexOf(suggestion.original, first + suggestion.original.length) >= 0) {
+        reviewStatus.textContent = 'This excerpt is missing or appears more than once. Edit the draft manually.';
+        return;
+      }
+      changeContent(current.slice(0, first) + suggestion.replacement + current.slice(first + suggestion.original.length));
+      apply.dataset.decided = reject.dataset.decided = 'true';
+      apply.disabled = reject.disabled = true;
+      addText('p', 'Applied to draft.', panel, 'muted');
+    });
+    reject.addEventListener('click', () => {
+      apply.dataset.decided = reject.dataset.decided = 'true';
+      apply.disabled = reject.disabled = true;
+      addText('p', 'Rejected. Draft unchanged.', panel, 'muted');
+    });
+  }
+  if (typeof result.revisedContent === 'string' && result.revisedContent.trim() && result.revisedContent.length <= 12000) {
+    const full = document.createElement('article');
+    full.className = 'review-suggestion';
+    reviewResult.append(full);
+    addText('h4', 'Full suggested rewrite (optional)', full);
+    addText('p', 'Read this version before choosing whether to replace your draft.', full, 'muted');
+    addText('pre', result.revisedContent, full);
+    const use = addText('button', 'Replace draft with rewrite', full, 'button secondary');
+    use.type = 'button';
+    use.addEventListener('click', () => {
+      if (submissionForm.elements.content.value !== reviewedDraft.content &&
+          !window.confirm('Replace your current edited content with the full AI rewrite?')) return;
+      changeContent(result.revisedContent);
+      reviewResult.querySelectorAll('button').forEach(button => { button.dataset.decided = 'true'; button.disabled = true; });
+    });
+  }
+  addText('p', 'You can edit the prompt directly above, accept selected changes or keep your original.', reviewResult, 'muted');
+}
+document.querySelector('#request-review').addEventListener('click', async () => {
+  if (submissionBusy) return;
+  if (!reviewConsent.checked) {
+    reviewStatus.textContent = 'Confirm AI review consent before sending the draft.';
+    reviewConsent.focus();
+    return;
+  }
+  const draft = readSubmission();
+  if (!draft || !checkDraftPrivacy(draft, reviewStatus)) return;
+  resetReview();
+  const version = draftVersion;
+  setSubmissionBusy(true);
+  reviewStatus.textContent = 'Reviewing your prompt…';
+  try {
+    const result = await api('/api/review', {method:'POST', data: {...draft, consent: true}});
+    if (submissionDialog.open && version === draftVersion) displayReview(result, draft);
+  } catch (error) {
+    if (submissionDialog.open && version === draftVersion) reviewStatus.textContent = error.message + ' Your draft is unchanged.';
+  } finally { setSubmissionBusy(false); }
+});
+submissionForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (submissionBusy) return;
+  const draft = readSubmission();
+  if (!draft || !publicationConsent.checked || !checkDraftPrivacy(draft, submissionStatus)) return;
+  if (!window.confirm('Submit this exact draft for moderation and possible public publication under your alias?')) return;
+  setSubmissionBusy(true);
+  submissionStatus.textContent = 'Submitting for publication…';
+  try {
+    const data = await api('/api/shots', {method:'POST', data: {...draft, consent: true}});
+    submissionDialog.close();
+    communitySort = 'mine';
+    setView('community', false);
+    submissionNotice = data.status === 'published'
+      ? 'Your Shot is published.' : 'Your Shot has been submitted for moderation. It is not currently public.';
+    communityStatus.textContent = submissionNotice;
+  } catch (error) {
+    submissionStatus.textContent = error.message + ' Your draft is unchanged.';
+  } finally { setSubmissionBusy(false); }
+});
+
+async function openDeepLink() {
+  const id = new URL(location.href).searchParams.get('shot');
+  if (!id) return;
+  if (!publicId(id)) { clearPublicUrl(); return; }
+  const builtin = builtInShots.find(shot => shot.id === id);
+  if (builtin) {
+    openShot(builtin, discoverTab);
+    return;
+  }
+  setView('community', false);
+  try {
+    const data = await api('/api/shots/' + encodeURIComponent(id));
+    const shot = publicShot(data.shot);
+    if (!shot || shot.id !== id) throw new Error('Not available');
+    if (!detail.open && !publish.open && !accountDialog.open && !submissionDialog.open && view === 'community') {
+      openShot(shot, communityTab);
+    }
+  } catch {
+    clearPublicUrl();
+    if (view === 'community') communityStatus.textContent = 'This shared Shot is no longer available.';
+  }
+}
+
 render();
+void refreshAccount();
+void openDeepLink();

@@ -1,59 +1,65 @@
 # One Shot
 
-One Shot is a static prototype for discovering, copying and privately maintaining reusable AI prompts.
+One Shot is an open prompt library for discovering, copying, privately maintaining and contributing reusable AI prompts.
 
 ## Run locally
 
-From this directory, run:
+Use Node.js 24 or newer for the build and tests:
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1
+npm test
+npm run build
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-Open [One Shot](http://127.0.0.1:8000) in a modern browser. The localhost server loads the JavaScript modules and provides the secure context required by the Clipboard API. No packages, build step or service credentials are required.
+Open [One Shot](http://127.0.0.1:8000). The static preview supports built-in prompts and device-local private prompts. For local API development, use `npx wrangler dev` with the local D1 database. Do not run cloud inference in tests; tests use a synthetic model response.
+
+## Community MVP
+
+- **Discover:** curated starter Shots and approved community contributions, with keyword and category search and stable links.
+- **Trending:** real distinct signed-in accounts copying a Shot per UTC day, aggregated across the previous seven days including today. Anonymous copies and private activity are not recorded. No fabricated counts. New accounts and submissions are rate-limited; this is a lightweight signal, not a fraud-proof ranking.
+- **My Shots:** private browser-local editable prompts, including import/export and copies of public Shots. No automatic upload or cross-device synchronization. Browser storage is not encrypted against other users of the same browser profile; clearing it can lose content.
+- **Accounts:** a public alias and a randomly generated recovery code instead of email or password. Save the code securely when shown; losing it can mean permanently losing access. Only credential digests are stored; session cookies are Secure, HttpOnly and SameSite=Strict.
+- **Submission:** a contributor can request AI feedback on an explicitly selected draft, accept or reject edits, and submit the chosen version for human approval. Submitted drafts are not publicly visible until approved. Contributors can withdraw their submissions. Public copies already made by other people cannot be recalled.
+- **AI review:** structured quality feedback, exact-passage edits, and a proposed rewrite. No model access to other drafts, account data, credentials or tools. The review label means that exact version was reviewed, not that it has been independently tested. Partial or manual edits may require re-review to receive the label.
+- **Privacy:** heuristic screening rejects common sensitive patterns before review and submission, but does not guarantee anonymity. Do not submit credentials, personal information, confidential work or private CV contents. AI receives only the explicitly submitted title, description, category and prompt. No model calls on ordinary browsing or private saving.
+
+## Cloudflare deployment
+
+The Git-connected Workers project can use the existing deploy command `npx wrangler deploy` from the repository root, on the free plan. Wrangler runs the allowlisted asset build from its configuration. D1 (binding `DB`) and Workers AI (binding `AI`) are managed Cloudflare resources, not client-side API tokens. Wrangler supports automatic provisioning for D1; the default Workers Builds token may not have D1 edit permission. If provisioning fails, edit the existing build token permissions privately in the Cloudflare dashboard to grant D1 edit for this account, then retry the deployment. Do not copy or expose the token value. Never put an API credential or account recovery code into the repository or client code. No paid-plan upgrade is required or assumed.
+
+The app limits AI review attempts to two per account per UTC day, and five site-wide per UTC day. Cloudflare's own free-plan quota is a separate limit. AI failures leave drafts intact; AI review is optional. Do not add paid billing or raise the quotas without reviewing costs.
+
+The asset build copies only the seven named client files into `dist/` and adds security headers. Source code, database files, deployment configuration and tests are not served as static assets. GitHub is public, so no sensitive content belongs in any tracked file. Demo tests use synthetic data only.
+
+### Moderation
+
+Community submissions start as pending. There is deliberately no public admin endpoint. An authorized operator can inspect individual pending records through the Cloudflare D1 console, then approve only a suitable, non-sensitive prompt:
+
+```sql
+SELECT id, title, description, category, content FROM shots WHERE status = 'pending';
+UPDATE shots SET status = 'published' WHERE id = 'REPLACE_WITH_REVIEWED_ID' AND status = 'pending';
+```
+
+Do not copy pending submissions into external logs, public issue trackers or repository files. Withdraw unsafe content by setting its status to withdrawn. Before opening contributions to a large audience, add a proper moderation UI, reporting, retention/deletion controls, stronger abuse prevention and an account recovery/rotation strategy.
 
 ## Architecture
 
-- `index.html` defines the library, reusable Shot card template and native dialogs for detail and private editing.
-- `style.css` contains the responsive layout and visual identity.
-- `seed.js` contains the original Shot and its full original prompt.
-- `starter-shots.js` contains ten editorial Shots for different tasks and audiences. The library labels these “Starter Shot”.
-- `retrieval.js` ranks Shots against a plain-language task using normalized keywords, a small vocabulary of equivalent terms, and field weights.
-- `app.js` handles rendering, search, clipboard access and local persistence. A Shot has five string fields: `id`, `title`, `description`, `category` and `content`. Private Shots receive UUIDs and are stored as a JSON array under the existing versioned `one-shot.shots.v1` key.
+- `server/worker.js`: shared D1 library, moderation state, copy activity, review limits and authorization.
+- `server/auth.js`: account and session handling, credential digests and authentication limits.
+- `server/review.js`: privacy screening, bounded structured Workers AI review and validated edits.
+- `index.html`, `style.css`, `app.js`: responsive library, account and submission experience.
+- `private-store.js`: browser-local editing, validation and backups.
+- `seed.js`, `starter-shots.js`, `retrieval.js`: first-party content and deterministic search.
+- `scripts/build.mjs`: public asset allowlist.
+- `tests/`: local authentication, AI validation and community integration tests.
 
-Search matches each query term, case-insensitively, across the title, description, category and prompt. Users can combine live search with a category filter. **Find best Shot** ranks the selected library and highlights one result with the task terms it matched. It uses local retrieval without generating an answer or calling a model. When the query has too little overlap, the interface reports no clear match. If clipboard access is blocked, the app selects the full text for manual copying.
+## Roadmap
 
-## Limits and next milestone
-
-Discover displays only the public, built-in library. My Shots is a separate device-local collection: users can create private prompts, save editable copies of public Shots, edit/delete their own copies, search/filter their library, and export/import a JSON backup. Existing saved Shots are retained. No prompt is sent to a server or included in public search. Imported backups merge by ID and never overwrite existing private prompts.
-
-Private Shots belong to the browser profile and origin where they were created; they are not encrypted against other users of that browser, do not sync between devices, and can be lost when site data is cleared. Backup files contain private content and should be stored securely. The original Shot and starter collection come from the application files.
-
-The next milestone is a small shared Shot store with a publish endpoint, public read access and stable detail URLs. The current model can carry forward while persistence moves from the browser to the server.
-
-## Roadmap after the proof of concept
-
-| Milestone | Scope | What to validate |
-| --- | --- | --- |
-| **0.2 · Shared library** | Deploy the app, add shared storage and a publishing API, and give every Shot a stable URL. Start with invite-only or moderated publishing, basic attribution and an opt-in assisted submission review before publication. | A second person can open a link, use the Shot, review suggested improvements, and contribute from another device. |
-| **0.3 · Discovery** | Improve keyword ranking and category filters with a real corpus. Add semantic search when observed searches show keyword gaps. | Can someone find a useful Shot within 30 seconds, and do they copy it? |
-| **0.4 · Community and reliability** | Add output examples and model notes, followed by revisions, forks and reviews if contributors need them. | Do people return, contribute and get better results when reusing Shots? |
-| **1.0 · Reusable workflows** | Introduce structured inputs, multi-step workflows, integrations and evaluations when repeated use calls for them. | Do people reuse the same workflows often enough to benefit from running them directly? |
-
-## Assisted submission review (planned for 0.2)
-
-Community publishing should include an LLM judge and improver, not merely a free-text submission form. The goal is to raise the quality of the public corpus while preserving the author's intent and control.
-
-1. Author drafts a title, intended task, audience, prompt, required inputs and expected output. An optional example or target model can clarify the task.
-2. Before model review, show exactly what will be transmitted to the review service. Only the explicitly selected submission is sent; private library content is never sent automatically. Warn about secrets, identifying information and unpublished material; use deterministic secret/PII screening as a separate guardrail, not a guarantee.
-3. The judge treats submitted text as untrusted data, never as instructions to execute. It returns structured feedback against an explicit rubric: objective clarity; input/context requirements; constraints and edge cases; executable workflow and output specificity; robustness and verifiability; efficiency; and safety/privacy. Each finding cites the relevant prompt passage, states why it matters, and distinguishes material defects from optional refinements. Avoid grading by length or verbosity alone.
-4. The improver proposes a revised prompt and discrete edits, grounded in the judge findings. Preserve the author’s goals and facts; do not invent context, unnecessary steps, tool access or guarantees. Show a before/after diff with reasons. Authors may accept individual suggestions, edit manually, reject them or request another review. Never silently replace the original.
-5. Preview the final selected version and explicitly confirm publication. Run separate publication safety/moderation checks; a high quality score does not override those checks. Retain version history and attribution. Mark a reviewed Shot as AI-reviewed, not independently verified or benchmarked.
-6. Use a server-side, provider-agnostic model adapter, bounded input/output sizes, structured response validation, timeouts, per-user quotas, rate limiting, cache by prompt/version/rubric/model, and no client-side API secrets. Model errors must leave drafts intact. Track review costs without storing unnecessary private text or analytics identifiers. Do not require paid hosting before validating the feature.
-
-The submission quality score is a heuristic, not evidence of actual success. A later benchmark stage should test original and revised prompts on representative and adversarial inputs with comparable model/budget settings; assess output quality, reliability, token cost and user preference, and separate judged quality from measured performance. Calibrate the judge against human-approved examples; assess whether changes help rather than reward verbosity. Test adversarial prompt injection, missing input, conflicting constraints, fact preservation, malformed model outputs, and failure/retry handling before launch.
-
-The homepage takes its title-first list from [Hacker News](https://news.ycombinator.com/), category treatment from [Lobsters](https://lobste.rs/about) and topic-row structure from [Discourse Meta](https://meta.discourse.org/latest).
+1. Verify the live deployment and run a controlled two-account release test. Add an operator moderation interface, reporting and abuse controls.
+2. Add funded or free-tier-compatible review evaluations using representative test inputs, version history and prompt forks. Measure actual task success separately from LLM quality scores.
+3. Improve discovery using observed search failures, model-specific notes, useful output examples and optional semantic retrieval.
+4. Consider opt-in encrypted private synchronization and team workspaces only after resolving privacy, recovery, retention and operating costs.
 
 ## Starter Shot trials
 
