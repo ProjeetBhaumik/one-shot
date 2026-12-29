@@ -257,3 +257,17 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .account-deletion, .report-form { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
 .report-form select { width: 100%; padding: 10px; border: 1px solid var(--ink); border-radius: 0; background: var(--field); color: var(--ink); font: 400 16px/1.5 system-ui, sans-serif; }
 #community-maintenance, #account-maintenance { border-left: 3px solid var(--ink); padding-left: 10px; }
+
+/* Keep the privacy entry understated and accessible in the footer. */
+.text-button {
+  color: inherit;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+#email-auth-form { margin-bottom: 10px; }
+#email-auth + #social-login { margin-top: 18px; }
+#privacy-dialog p { line-height: 1.6; }

@@ -20,6 +20,9 @@ export const AUTH_SCHEMA_SQL = [
     expires_at INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_at)',
+  `CREATE TABLE IF NOT EXISTS auth_revocations (
+    account_id TEXT PRIMARY KEY, revoked_at_ms INTEGER NOT NULL
+  )`,
   // Clamp any sessions issued under the previous 30-day policy.
   'UPDATE sessions SET expires_at = unixepoch() + 604800 WHERE expires_at > unixepoch() + 604800',
   // Non-unique index plus triggers protects new inserts/updates without requiring
@@ -200,8 +203,8 @@ async function aliasExists(db,alias,except='') {
   return !!await db.prepare('SELECT 1 AS present FROM accounts WHERE lower(alias)=lower(?) AND id<>? LIMIT 1')
     .bind(alias,except).first();
 }
-const aliasFailure=()=>fail('Choose an available public pseudonym (3–30 letters, numbers, underscores or hyphens; no personal identifiers or official names).',400);
-const aliasConflict=()=>fail('Public alias is unavailable.',409);
+const aliasFailure=()=>fail('Choose an available username (3–30 letters, numbers, underscores or hyphens; no personal identifiers or official names).',400);
+const aliasConflict=()=>fail('Username is unavailable.',409);
 
 function rateError() {
   return fail('Too many requests. Please try again later.', 429, { 'Retry-After': '3600' });
@@ -322,7 +325,8 @@ export async function authRoute(request, env, path) {
       case '/api/logout-all': {
         const account=await getAccount(request,env);
         if(!account) return fail('Sign in to continue.',401);
-        await env.DB.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id).run();
+        await env.DB.batch([revocationStatement(env.DB,account.id),
+          env.DB.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id)]);
         return json({ok:true},200,{'Set-Cookie':cookie('',0)});
       }
       case '/api/recovery/rotate': {
@@ -372,7 +376,20 @@ export async function authRoute(request, env, path) {
 
 // The externally verified identity is scoped to the configured project. Do not
 // store provider email, profile, access token, or refresh token in D1.
-export async function createSocialSession(request, env, project, subject) {
+export function revocationStatement(db, id) {
+  return db.prepare(`INSERT INTO auth_revocations(account_id,revoked_at_ms) VALUES(?,?)
+    ON CONFLICT(account_id) DO UPDATE SET revoked_at_ms=max(revoked_at_ms,excluded.revoked_at_ms)`).bind(id,Date.now());
+}
+
+export async function revokeIdentitySessions(env, project, subject) {
+  const id = await digest('supabase:' + project + ':' + subject.toLowerCase());
+  await env.DB.batch([
+    revocationStatement(env.DB,id),
+    env.DB.prepare('DELETE FROM sessions WHERE account_id=?').bind(id)
+  ]);
+}
+
+export async function createSocialSession(request, env, project, subject, attemptStartedAt=Date.now()) {
   await purgeExpired(env.DB);
   const id = await digest('supabase:' + project + ':' + subject.toLowerCase());
   const alias = 'member-' + crypto.randomUUID().replace(/-/g,'').slice(0,12);
@@ -383,11 +400,15 @@ export async function createSocialSession(request, env, project, subject) {
   const tokenHash=await sessionDigest(token,env);
   if(!tokenHash) throw new Error('Session unavailable');
   const statements = [
-    env.DB.prepare('INSERT OR IGNORE INTO accounts(id,alias,recovery_hash,created_at) VALUES (?,?,?,?)')
-      .bind(id,alias,inaccessibleRecovery,now),
-    newSessionStatement(env.DB,tokenHash,id,now+SESSION_AGE)
+    env.DB.prepare(`INSERT OR IGNORE INTO accounts(id,alias,recovery_hash,created_at)
+      SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM auth_revocations WHERE account_id=? AND revoked_at_ms>=?)`)
+      .bind(id,alias,inaccessibleRecovery,now,id,attemptStartedAt),
+    env.DB.prepare(`INSERT INTO sessions(token_hash,account_id,expires_at)
+      SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM auth_revocations WHERE account_id=? AND revoked_at_ms>=?)`)
+      .bind(tokenHash,id,now+SESSION_AGE,id,attemptStartedAt)
   ];
   if (oldToken) statements.push(env.DB.prepare('DELETE FROM sessions WHERE token_hash IN (?,?)').bind(await digest(oldToken),await sessionDigest(oldToken,env)));
-  await env.DB.batch(statements);
+  const created=await env.DB.batch(statements);
+  if(!created[1].meta.changes) throw new Error('Authentication attempt revoked');
   return cookie(token);
 }

@@ -44,3 +44,11 @@ test('all statically selected ID controls exist once in HTML', () => {
     assert.ok(ids.includes(match[1]), match[1]);
   }
 });
+
+test('email forms stay hidden until server opt-in; password and code controls use POST only', () => {
+  assert.match(html, /<div id="email-auth" hidden>/);
+  assert.match(html, /<form method="post" action="about:blank" id="email-auth-form">/);
+  assert.match(app, /let emailAuthEnabled = false/);
+  assert.match(app, /emailAuthEnabled = result.emailAuthEnabled === true/);
+  assert.match(app, /emailAuthForm\.elements\.password\.value = ''/);
+});

@@ -222,3 +222,15 @@ test('Turnstile retries transient failures once with the same idempotency key, n
   assert.deepEqual(redirect,{ok:false,reason:'challenge_unavailable'});
   assert.equal(calls,1);
 });
+
+test('email routes are disabled and unadvertised by default even when social accounts are open',async()=>{
+  const f=fixture();
+  assert.equal((await (await f.call('/api/auth/providers')).json()).emailAuthEnabled,false);
+  for(const action of ['signup','login','verify','recover','reset'])
+    assert.equal((await f.call('/api/auth/email/'+action,'POST',{email:'person@example.invalid'})).status,503);
+  f.env.EMAIL_AUTH_ENABLED='true';
+  assert.equal((await (await f.call('/api/auth/providers')).json()).emailAuthEnabled,true);
+  f.env.COMMUNITY_ENABLED='false';
+  assert.equal((await (await f.call('/api/auth/providers')).json()).emailAuthEnabled,false);
+  assert.equal((await f.call('/api/auth/email/login','POST',{})).status,503);
+});

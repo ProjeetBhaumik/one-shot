@@ -27,7 +27,7 @@ const verifierHash = async verifier => base64url(new Uint8Array(
 const json = (value,status=200,headers={}) => Response.json(value,{status,headers:{
   'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',...headers
 }});
-function config(env) {
+export function authConfig(env) {
   try {
     const base=new URL(env.SUPABASE_URL);
     const origin=new URL(env.SUPABASE_SITE_ORIGIN);
@@ -41,7 +41,7 @@ function config(env) {
     return {base:base.origin,origin:origin.origin,key,providers:[...new Set(providers)]};
   } catch { return null; }
 }
-export const socialProviders = env => config(env)?.providers || [];
+export const socialProviders = env => authConfig(env)?.providers || [];
 function callbackResult(success, sessionCookie) {
   const headers=new Headers({'Location':success?'/?signin=success':'/?signin=failed',
     'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
@@ -74,7 +74,7 @@ async function start(request,cfg,provider,env) {
   return json({url:url.href},200,{'Set-Cookie':cookie(verifier)});
 }
 // Explicit timeout and manual redirect behavior work across Worker runtimes.
-async function providerJSON(fetcher,url,options) {
+export async function providerJSON(fetcher,url,options) {
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),10000);
   try {
@@ -91,6 +91,7 @@ async function callback(request,cfg,env,fetcher) {
   const verifier=matches.length===1?matches[0].slice(COOKIE.length+1):null;
   if(url.searchParams.has('error')||url.searchParams.getAll('code').length!==1||!code||code.length>1024||
     !verifier||!/^[A-Za-z0-9_-]{64}$/.test(verifier)) return callbackResult(false);
+  const attemptStartedAt=Date.now();
   try {
     // Throttle independently of starts; even syntactically valid fabricated
     // cookies must never reach the provider without an issued flow.
@@ -118,13 +119,13 @@ async function callback(request,cfg,env,fetcher) {
       !Array.isArray(user.app_metadata?.providers)||!user.app_metadata.providers.includes(flow.provider))
       return callbackResult(false);
     if(env.COMMUNITY_ACCESS==='private-test'&&!allowedTestIdentity(env,user,flow.provider)) return callbackResult(false);
-    const session=await createSocialSession(request,env,cfg.base,user.id);
+    const session=await createSocialSession(request,env,cfg.base,user.id,attemptStartedAt);
     return callbackResult(true,session);
   } catch { return callbackResult(false); }
 }
 
 export async function socialRoute(request,env,path,fetcher=fetch) {
-  const cfg=config(env);
+  const cfg=authConfig(env);
   if(path==='/api/auth/providers') return request.method==='GET'?json({providers:socialProviders(env),legacySignup:!env.SUPABASE_URL}):json({error:'Method not allowed.'},405);
   if(path==='/api/auth/callback') return request.method==='GET'?callback(request,cfg,env,fetcher):json({error:'Method not allowed.'},405);
   const match=path.match(/^\/api\/auth\/(google|github)$/);

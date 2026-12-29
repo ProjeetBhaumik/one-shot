@@ -101,7 +101,7 @@ test('anonymous, malformed and duplicate cookie values are unauthenticated', asy
   }
   const second = await call('/api/account', 'POST', { alias: 'SAME_ALIAS' });
   assert.equal(second.status, 409);
-  assert.deepEqual(await second.json(), {error:'Public alias is unavailable.'});
+  assert.deepEqual(await second.json(), {error:'Username is unavailable.'});
 });
 
 test('alias and JSON validation, wrong methods and credential failures do not expose data', async () => {

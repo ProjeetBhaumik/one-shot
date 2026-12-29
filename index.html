@@ -63,7 +63,23 @@
     <div class="shots" id="shots"></div>
   </section>
 </main>
-<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser.</p></footer>
+<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser. <button class="text-button" type="button" id="privacy-button">Privacy &amp; data</button></p></footer>
+<dialog id="privacy-dialog" aria-labelledby="privacy-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close privacy information">×</button>
+    <h2 id="privacy-title">Privacy &amp; data</h2>
+    <h3>Your private Shots</h3>
+    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data.</p>
+    <h3>Accounts and public submissions</h3>
+    <p>Supabase and your chosen sign-in provider handle authentication. One Shot stores a derived account identifier, public username and local session records, not your provider password, email or access tokens. Your username and approved submissions are public; pending submissions are visible to you and authorised operators. Withdraw or delete your own submissions in My submissions.</p>
+    <h3>AI review</h3>
+    <p>Only the draft you explicitly choose to review is sent to Cloudflare Workers AI. Automated screening is imperfect. Do not include personal, confidential or credential data in a submitted or reviewed prompt.</p>
+    <h3>Security and retention</h3>
+    <p>Cloudflare provides hosting and bot protection. One Shot uses time-limited, non-raw network fingerprints for abuse limits. Signed-in public copy events contribute to seven-day trends; private copies are never counted. Unapproved drafts are removed after 90 days and withdrawn drafts after 30 days by scheduled cleanup.</p>
+    <h3>Deletion</h3>
+    <p>Deleting your One Shot account removes active local account records, submissions and sessions. It does not delete your external authentication identity, your browser-local private library, third-party copies or backups that remain within their retention periods. A short-lived hashed-ID record prevents stale logins and is pruned by daily cleanup.</p>
+  </div>
+</dialog>
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="dialog-inner">
     <button class="close" type="button" data-close aria-label="Close Shot details">×</button>
@@ -99,24 +115,42 @@
 <dialog id="account-dialog" aria-labelledby="account-title">
   <div class="dialog-inner">
     <button class="close" type="button" data-close aria-label="Close account">×</button>
-    <h2 id="account-title">Community account</h2>
-    <p class="muted">Use a public alias instead of your real name or email. Your private library stays in this browser, separate from your account.</p>
+    <h2 id="account-title">Welcome to One Shot</h2>
+    <p class="muted" id="account-intro">Sign in to publish and manage your community Shots.</p>
     <p class="privacy-note" id="account-maintenance" role="status">Registration and new contributions are currently paused. You can still manage your existing account.</p>
     <div id="account-signed-in" hidden>
       <p id="account-identity"></p>
       <form method="post" action="about:blank" id="alias-form">
-        <label>Public display name<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off"></label>
-        <button class="button secondary" type="submit">Save public alias</button>
+        <label>Username<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off"></label>
+        <button class="button secondary" type="submit">Save username</button>
       </form>
       <button class="button secondary" id="account-mine" type="button">My submissions</button>
       <div class="dialog-actions account-management"><button class="button secondary" id="logout-button" type="button">Sign out</button><button class="button secondary" id="logout-all-button" type="button">Sign out everywhere</button></div>
-      <section class="account-deletion"><h3>Delete account and community data</h3><p class="privacy-note">Permanently removes your One Shot account, submissions and associated active database records. Any copies other people saved cannot be recalled. Your browser-local private Shots remain on this device. Google or GitHub sign-in identity remains with the provider and Supabase; this is not a deletion request to those services. Prior backups may persist until their retention periods expire.</p><button class="button secondary danger" id="delete-account-button" type="button">Permanently delete One Shot account</button></section>
+      <section class="account-deletion"><h3>Delete account and community data</h3><p class="privacy-note">Permanently removes your One Shot account, submissions and associated active database records. Any copies other people saved cannot be recalled. Your browser-local private Shots remain on this device. Your sign-in identity remains with Supabase and any connected identity provider; this is not a deletion request to those services. A short-lived hashed-ID record prevents stale logins after deletion and is pruned by daily cleanup. Prior backups may persist until their retention periods expire.</p><button class="button secondary danger" id="delete-account-button" type="button">Permanently delete One Shot account</button></section>
     </div>
     <div id="account-signed-out">
       <div id="auth-challenge" hidden><p class="privacy-note">Complete the Cloudflare security check before signing in or registering. This helps prevent automated abuse.</p><div id="turnstile-widget" aria-label="Security check"></div><p id="turnstile-status" class="community-status" role="status"></p></div>
+      <div id="email-auth" hidden>
+        <form method="post" action="about:blank" id="email-auth-form">
+          <h3 id="email-auth-title">Sign in with email</h3>
+          <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+          <label id="email-invite-label" hidden>Private test invitation<input name="invite" type="password" autocomplete="off" maxlength="256" disabled></label>
+          <label id="email-password-label">Password<input name="password" type="password" maxlength="72" autocomplete="current-password" required></label>
+          <p id="email-password-hint" class="muted" hidden>Use at least 12 characters. A password manager is recommended.</p>
+          <label id="email-code-label" hidden>Six-digit email code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled></label>
+          <button class="button primary" id="email-submit" type="submit">Sign in</button>
+        </form>
+        <div class="dialog-actions">
+          <button class="button secondary" id="email-signup-mode" type="button">Create account</button>
+          <button class="button secondary" id="email-recover-mode" type="button">Forgot password?</button>
+          <button class="button secondary" id="email-verify-mode" type="button">Verify email</button>
+          <button class="button secondary" id="email-reset-mode" type="button">Have a reset code?</button>
+          <button class="button secondary" id="email-login-mode" type="button" hidden>Back to sign in</button>
+        </div>
+      </div>
       <div id="social-login" hidden>
-        <h3>Sign in or create an account</h3>
-        <p class="muted">Your provider verifies your identity. Your email address and profile are never displayed publicly by One Shot.</p>
+        <h3 id="social-heading">Sign in or create an account</h3>
+        <p class="muted">Your email address is not displayed publicly. New accounts choose a username.</p>
         <div class="social-actions">
           <button class="button secondary" id="google-login" type="button" hidden>Continue with Google</button>
           <button class="button secondary" id="github-login" type="button" hidden>Continue with GitHub</button>
@@ -145,7 +179,7 @@
         <p class="community-status" id="review-status" role="status"></p>
         <div id="review-result" hidden></div>
       </div>
-      <label class="check-label"><input type="checkbox" id="submission-consent" required> I confirm this draft contains no confidential or personal information and consent to its submission for public publication under my alias, subject to moderation.</label>
+      <label class="check-label"><input type="checkbox" id="submission-consent" required> I confirm this draft contains no confidential or personal information and consent to its submission for public publication under my username, subject to moderation.</label>
       <p id="submission-status" class="community-status" role="status"></p>
       <div class="dialog-actions"><button class="button primary" type="submit">Submit for publication</button><button class="button secondary" type="button" data-close>Cancel</button></div>
     </form>

@@ -1,7 +1,8 @@
 import { firstShot } from '../seed.js';
 import { starterShots } from '../starter-shots.js';
-import { AUTH_SCHEMA_SQL, authRoute, getAccount, clientRateAllowed, validPublicAlias } from './auth.js';
+import { AUTH_SCHEMA_SQL, authRoute, getAccount, clientRateAllowed, validPublicAlias, revocationStatement } from './auth.js';
 import { SOCIAL_SCHEMA_SQL, socialRoute, socialProviders } from './social.js';
+import { emailAuthReady, emailRoute } from './email.js';
 import { validAccessMode } from './access.js';
 import { turnstileSiteKey, checkTurnstile } from './turnstile.js';
 import { validateSubmission, screenSubmission, reviewSubmission } from './review.js';
@@ -127,8 +128,16 @@ async function api(request, env, url) {
   const enabled=communityOpen(env);
   if(path==='/api/auth/providers'&&method==='GET') return json({
     providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env),
+    emailAuthEnabled:enabled&&emailAuthReady(env),
+    emailInviteRequired:enabled&&emailAuthReady(env)&&env.COMMUNITY_ACCESS==='private-test',
     accessMode:enabled?env.COMMUNITY_ACCESS:'closed',privateTestConfigured:env.COMMUNITY_ACCESS==='private-test'&&validAccessMode(env,socialProviders(env))
   });
+  const emailMatch=path.match(/^\/api\/auth\/email\/(signup|login|verify|recover|reset)$/);
+  if(emailMatch) {
+    if(!enabled||!emailAuthReady(env)) return readOnly();
+    if(method!=='POST') return error('Method not allowed.',405);
+    return emailRoute(request,env,emailMatch[1],await body(request));
+  }
   // Recovery-code registration, login and rotation are retired on the public Worker.
   if(['/api/account','/api/login','/api/recovery/rotate'].includes(path)) return error('Use social sign-in.',403);
   if(!enabled&&(/^\/api\/auth\/(google|github|callback)$/.test(path)||
@@ -221,6 +230,7 @@ async function api(request, env, url) {
       db.prepare('DELETE FROM sessions WHERE account_id=?').bind(id),
       db.prepare('DELETE FROM limits WHERE scope IN (?,?,?,?,?)').bind('copy:'+id,'review:'+id,'submit:'+id,'report:'+id,'alias:'+id),
       db.prepare('DELETE FROM auth_limits WHERE scope IN (?,?)').bind('account:'+id,'alias:'+id),
+      revocationStatement(db,id),
       db.prepare('DELETE FROM accounts WHERE id=?').bind(id)
     ]);
     return clearSession();
@@ -232,7 +242,7 @@ async function api(request, env, url) {
     try { submission=validateSubmission(input); }
     catch(e) { return error(e.message,400); }
     if(screenSubmission(submission).length) return json({error:'Remove possible sensitive information before sharing.',warnings:screenSubmission(submission)},400);
-    if(path==='/api/shots'&&!validPublicAlias(account.alias)) return error('Choose an available safe public alias before submitting.',400);
+    if(path==='/api/shots'&&!validPublicAlias(account.alias)) return error('Choose an available username before submitting.',400);
     if(!await clientRateAllowed(request,env,path==='/api/review'?'review':'submit',path==='/api/review'?3:8,86400))
       return error('Daily request limit reached.',429);
     if(path==='/api/review') {
@@ -280,6 +290,7 @@ export async function cleanup(env) {
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now()/1000)),
     db.prepare('DELETE FROM auth_limits WHERE bucket < ?').bind(Math.floor(Date.now()/3600000)-48),
     db.prepare('DELETE FROM client_limits WHERE bucket_start < ?').bind(Math.floor(Date.now()/1000)-172800),
+    db.prepare('DELETE FROM auth_revocations WHERE revoked_at_ms < ?').bind(Date.now()-86400000),
     db.prepare('DELETE FROM oauth_flows WHERE expires_at <= ?').bind(Math.floor(Date.now()/1000))
   ]);
 }

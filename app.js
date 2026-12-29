@@ -36,6 +36,8 @@ const submitPublic = document.querySelector('#submit-public');
 const communityMaintenance = document.querySelector('#community-maintenance');
 const publicMeta = document.querySelector('#detail-public-meta');
 const accountDialog = document.querySelector('#account-dialog');
+const privacyDialog = document.querySelector('#privacy-dialog');
+document.querySelector('#privacy-button').addEventListener('click', () => privacyDialog.showModal());
 const submissionDialog = document.querySelector('#submission-dialog');
 const publicShotRecords = new WeakSet();
 const ownedShotRecords = new WeakSet();
@@ -398,7 +400,7 @@ window.addEventListener('storage', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
-      detail.open || publish.open || accountDialog.open || submissionDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
+      detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
   event.preventDefault();
   search.focus();
 });
@@ -592,6 +594,72 @@ const accountStatus = document.querySelector('#account-status');
 const aliasForm = document.querySelector('#alias-form');
 const socialLogin = document.querySelector('#social-login');
 let availableProviders = [];
+let emailAuthEnabled = false;
+let emailInviteRequired = false;
+let emailMode = 'login';
+const emailAuth = document.querySelector('#email-auth');
+const emailAuthForm = document.querySelector('#email-auth-form');
+const passwordLabel = document.querySelector('#email-password-label');
+const codeLabel = document.querySelector('#email-code-label');
+function setEmailMode(mode) {
+  emailMode = mode;
+  emailAuthForm.elements.password.value = '';
+  emailAuthForm.elements.code.value = '';
+  const needsPassword = ['login','signup','reset'].includes(mode);
+  const needsCode = ['verify','reset'].includes(mode);
+  passwordLabel.hidden = !needsPassword;
+  emailAuthForm.elements.password.disabled = !needsPassword;
+  emailAuthForm.elements.password.required = needsPassword;
+  emailAuthForm.elements.password.minLength = mode === 'login' ? 1 : 12;
+  emailAuthForm.elements.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  codeLabel.hidden = !needsCode;
+  emailAuthForm.elements.code.disabled = !needsCode;
+  emailAuthForm.elements.code.required = needsCode;
+  document.querySelector('#email-password-hint').hidden = !['signup','reset'].includes(mode);
+  document.querySelector('#email-auth-title').textContent = ({login:'Sign in with email',signup:'Create an account',verify:'Verify your email',recover:'Reset your password',reset:'Choose a new password'})[mode];
+  document.querySelector('#email-submit').textContent = ({login:'Sign in',signup:'Send verification code',verify:'Verify email',recover:'Send reset code',reset:'Reset password'})[mode];
+  document.querySelector('#email-signup-mode').hidden = mode !== 'login';
+  document.querySelector('#email-recover-mode').hidden = mode !== 'login';
+  document.querySelector('#email-verify-mode').hidden = mode !== 'login';
+  document.querySelector('#email-reset-mode').hidden = mode !== 'login' && mode !== 'recover';
+  document.querySelector('#email-login-mode').hidden = mode === 'login';
+}
+for (const mode of ['signup','recover','verify','reset','login']) {
+  document.querySelector('#email-'+mode+'-mode').addEventListener('click', () => {
+    setEmailMode(mode); accountStatus.textContent = '';
+  });
+}
+emailAuthForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if(accountBusy || !communityEnabled || !emailAuthEnabled) return;
+  const token = consumeAuthChallenge();
+  if(!token) return;
+  const mode = emailMode;
+  const data = Object.fromEntries(new FormData(emailAuthForm));
+  data.turnstileToken = token;
+  // Do not retain password or mail code in the DOM after submission.
+  emailAuthForm.elements.password.value = '';
+  emailAuthForm.elements.code.value = '';
+  accountControls(true);
+  accountStatus.textContent = 'Checking…';
+  try {
+    await api('/api/auth/email/'+mode,{method:'POST',data});
+    if(mode === 'signup' || mode === 'recover') {
+      setEmailMode(mode === 'signup' ? 'verify' : 'reset');
+      accountStatus.textContent = 'If the address is eligible, a code will arrive by email. Complete the security check again.';
+    } else if(mode === 'reset') {
+      updateAccount(null); setEmailMode('login');
+      accountStatus.textContent = 'Password reset. Sign in with your new password.';
+    } else {
+      await refreshAccount();
+      if(!account) throw new Error('Sign-in could not be completed. Try again.');
+      accountStatus.textContent = account.alias.startsWith('member-') ? 'Choose your public username.' : 'Signed in.';
+      emailAuthForm.reset(); setEmailMode('login');
+    }
+  } catch(err) {
+    accountStatus.textContent = err.status===401?'Check your email, password or verification code.':err.message;
+  } finally {resetAuthChallenge();accountControls(false);}
+});
 let turnstileSiteKey = null;
 let turnstileToken = '';
 let turnstileWidget = null;
@@ -611,6 +679,12 @@ function updateOnboarding() {
   accountMaintenance.textContent = !turnstileSiteKey
     ? 'Registration and sign-in are unavailable while security configuration is completed. Already signed-in users can manage their existing account.'
     : 'Registration and new contributions are currently paused. You can still manage your existing account.';
+  document.querySelector('#email-invite-label').hidden = !emailInviteRequired;
+  emailAuthForm.elements.invite.disabled = !emailInviteRequired;
+  emailAuthForm.elements.invite.required = emailInviteRequired;
+  if(!emailInviteRequired) emailAuthForm.elements.invite.value = '';
+  emailAuth.hidden = !communityEnabled || !turnstileSiteKey || !emailAuthEnabled;
+  document.querySelector('#social-heading').textContent = emailAuthEnabled ? 'Or continue with' : 'Sign in or create an account';
   socialLogin.hidden = !communityEnabled || !turnstileSiteKey || availableProviders.length === 0;
   for (const provider of ['google','github']) {
     const button = document.querySelector('#'+provider+'-login');
@@ -692,13 +766,17 @@ async function refreshProviders() {
     const result = await api('/api/auth/providers');
     if (request !== providerRequest) return;
     availableProviders = Array.isArray(result.providers) ? result.providers.filter(p => ['google','github'].includes(p)) : [];
-    communityEnabled = result.communityEnabled === true || result.communityEnabled === undefined;
+    communityEnabled = result.communityEnabled === true;
+    emailAuthEnabled = result.emailAuthEnabled === true;
+    emailInviteRequired = result.emailInviteRequired === true;
     const nextKey = typeof result.turnstileSiteKey === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(result.turnstileSiteKey) ? result.turnstileSiteKey : null;
     if (nextKey !== turnstileSiteKey) clearAuthWidget();
     turnstileSiteKey = nextKey;
   } catch {
     if (request !== providerRequest) return;
     availableProviders = [];
+    emailAuthEnabled = false;
+    emailInviteRequired = false;
     communityEnabled = false;
     clearAuthWidget();
     turnstileSiteKey = null;
@@ -730,18 +808,23 @@ aliasForm.addEventListener('submit', async event => {
   try {
     const result=await api('/api/alias',{method:'POST',data:Object.fromEntries(new FormData(aliasForm))});
     updateAccount(result.account);
-    accountStatus.textContent='Public alias saved for future submissions.';
+    accountStatus.textContent='Username saved for future submissions.';
   } catch(error) { accountStatus.textContent=error.message; }
   finally {accountControls(false);}
 });
 let accountBusy = false;
 function updateAccount(next) {
   account = next && typeof next.id === 'string' && typeof next.alias === 'string' ? next : null;
-  accountButton.textContent = account ? 'Account ✓' : 'Account';
+  const newMember = !!account && /^member-[a-f0-9]{12}$/.test(account.alias);
+  accountButton.textContent = account ? 'Account' : 'Sign in';
+  document.querySelector('#account-title').textContent = account ? (newMember ? 'Choose your username' : 'Your account') : 'Welcome to One Shot';
+  document.querySelector('#account-intro').textContent = account
+    ? 'Your username appears on public posts. Your personal prompts remain in this browser.'
+    : 'Sign in to publish and manage your community Shots.';
   document.querySelector('#account-signed-in').hidden = !account;
   document.querySelector('#account-signed-out').hidden = !!account;
-  document.querySelector('#account-identity').textContent = account ? 'Signed in as ' + account.alias : '';
-  aliasForm.elements.alias.value = account ? account.alias : '';
+  document.querySelector('#account-identity').textContent = account && !newMember ? 'Signed in as ' + account.alias : '';
+  aliasForm.elements.alias.value = account && !newMember ? account.alias : '';
   if (account) clearAuthWidget();
   updateOnboarding();
 }
@@ -763,6 +846,7 @@ function openAccount(message = '') {
 accountButton.addEventListener('click', () => openAccount());
 accountDialog.addEventListener('close', () => {
   clearAuthWidget();
+  emailAuthForm.reset(); setEmailMode('login');
   accountStatus.textContent = '';
 });
 function accountControls(busy) {
@@ -1009,7 +1093,7 @@ submissionForm.addEventListener('submit', async event => {
   if (!communityEnabled) { submissionStatus.textContent = 'Community submissions are paused.'; return; }
   const draft = readSubmission();
   if (!draft || !publicationConsent.checked || !checkDraftPrivacy(draft, submissionStatus)) return;
-  if (!window.confirm('Submit this exact draft for moderation and possible public publication under your alias?')) return;
+  if (!window.confirm('Submit this exact draft for moderation and possible public publication under your username?')) return;
   setSubmissionBusy(true);
   submissionStatus.textContent = 'Submitting for publication…';
   try {
@@ -1059,7 +1143,7 @@ if (signInStatus === 'success' || signInStatus === 'failed') {
   url.searchParams.delete('signin');
   history.replaceState(null, '', url);
   void refreshAccount().then(() => openAccount(signInStatus === 'success' && account
-    ? 'Signed in. Choose a public alias below.'
+    ? (account.alias.startsWith('member-') ? 'Choose your username to publish prompts.' : 'Signed in.')
     : 'Sign-in did not complete. Please try again.'));
 }
 void refreshProviders();
