@@ -35,10 +35,23 @@ The next milestone is a small shared Shot store with a publish endpoint, public 
 
 | Milestone | Scope | What to validate |
 | --- | --- | --- |
-| **0.2 · Shared library** | Deploy the app, add shared storage and a publishing API, and give every Shot a stable URL. Start with invite-only or moderated publishing and basic attribution. | A second person can open a link, use the Shot and contribute one from another device. |
+| **0.2 · Shared library** | Deploy the app, add shared storage and a publishing API, and give every Shot a stable URL. Start with invite-only or moderated publishing, basic attribution and an opt-in assisted submission review before publication. | A second person can open a link, use the Shot, review suggested improvements, and contribute from another device. |
 | **0.3 · Discovery** | Improve keyword ranking and category filters with a real corpus. Add semantic search when observed searches show keyword gaps. | Can someone find a useful Shot within 30 seconds, and do they copy it? |
 | **0.4 · Community and reliability** | Add output examples and model notes, followed by revisions, forks and reviews if contributors need them. | Do people return, contribute and get better results when reusing Shots? |
 | **1.0 · Reusable workflows** | Introduce structured inputs, multi-step workflows, integrations and evaluations when repeated use calls for them. | Do people reuse the same workflows often enough to benefit from running them directly? |
+
+## Assisted submission review (planned for 0.2)
+
+Community publishing should include an LLM judge and improver, not merely a free-text submission form. The goal is to raise the quality of the public corpus while preserving the author's intent and control.
+
+1. Author drafts a title, intended task, audience, prompt, required inputs and expected output. An optional example or target model can clarify the task.
+2. Before model review, show exactly what will be transmitted to the review service. Only the explicitly selected submission is sent; private library content is never sent automatically. Warn about secrets, identifying information and unpublished material; use deterministic secret/PII screening as a separate guardrail, not a guarantee.
+3. The judge treats submitted text as untrusted data, never as instructions to execute. It returns structured feedback against an explicit rubric: objective clarity; input/context requirements; constraints and edge cases; executable workflow and output specificity; robustness and verifiability; efficiency; and safety/privacy. Each finding cites the relevant prompt passage, states why it matters, and distinguishes material defects from optional refinements. Avoid grading by length or verbosity alone.
+4. The improver proposes a revised prompt and discrete edits, grounded in the judge findings. Preserve the author’s goals and facts; do not invent context, unnecessary steps, tool access or guarantees. Show a before/after diff with reasons. Authors may accept individual suggestions, edit manually, reject them or request another review. Never silently replace the original.
+5. Preview the final selected version and explicitly confirm publication. Run separate publication safety/moderation checks; a high quality score does not override those checks. Retain version history and attribution. Mark a reviewed Shot as AI-reviewed, not independently verified or benchmarked.
+6. Use a server-side, provider-agnostic model adapter, bounded input/output sizes, structured response validation, timeouts, per-user quotas, rate limiting, cache by prompt/version/rubric/model, and no client-side API secrets. Model errors must leave drafts intact. Track review costs without storing unnecessary private text or analytics identifiers. Do not require paid hosting before validating the feature.
+
+The submission quality score is a heuristic, not evidence of actual success. A later benchmark stage should test original and revised prompts on representative and adversarial inputs with comparable model/budget settings; assess output quality, reliability, token cost and user preference, and separate judged quality from measured performance. Calibrate the judge against human-approved examples; assess whether changes help rather than reward verbosity. Test adversarial prompt injection, missing input, conflicting constraints, fact preservation, malformed model outputs, and failure/retry handling before launch.
 
 The homepage takes its title-first list from [Hacker News](https://news.ycombinator.com/), category treatment from [Lobsters](https://lobste.rs/about) and topic-row structure from [Discourse Meta](https://meta.discourse.org/latest).
 
