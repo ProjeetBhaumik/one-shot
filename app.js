@@ -29,6 +29,11 @@ const communityStatus = document.querySelector('#community-status');
 const submitCopy = document.querySelector('#submit-copy');
 const shareShot = document.querySelector('#share-shot');
 const withdrawShot = document.querySelector('#withdraw-shot');
+const deleteSubmission = document.querySelector('#delete-submission');
+const reportShot = document.querySelector('#report-shot');
+const reportForm = document.querySelector('#report-form');
+const submitPublic = document.querySelector('#submit-public');
+const communityMaintenance = document.querySelector('#community-maintenance');
 const publicMeta = document.querySelector('#detail-public-meta');
 const accountDialog = document.querySelector('#account-dialog');
 const submissionDialog = document.querySelector('#submission-dialog');
@@ -40,6 +45,7 @@ let communityRequest = 0;
 let submissionNotice = '';
 let account = null;
 let accountRequest = 0;
+let communityEnabled = false;
 const saveCopy = document.querySelector('#save-copy');
 const editShot = document.querySelector('#edit-shot');
 const deleteShot = document.querySelector('#delete-shot');
@@ -214,10 +220,14 @@ function openShot(shot, trigger) {
   saveCopy.hidden = personal;
   editShot.hidden = !personal;
   deleteShot.hidden = !personal;
-  submitCopy.hidden = !personal;
+  submitCopy.hidden = !personal || !communityEnabled;
   const shared = isPublishedShot(shot);
   shareShot.hidden = !(shared || builtInIds.has(shot.id));
   withdrawShot.hidden = !ownedShotRecords.has(shot) || !['pending', 'published'].includes(shot.status);
+  deleteSubmission.hidden = !ownedShotRecords.has(shot);
+  reportShot.hidden = !(account && shared && !builtInIds.has(shot.id) && !ownedShotRecords.has(shot));
+  reportForm.hidden = true;
+  reportForm.reset();
   publicMeta.hidden = !publicShotRecords.has(shot);
   publicMeta.textContent = publicShotRecords.has(shot) ? (
     (ownedShotRecords.has(shot) ? shotStatus(shot.status) : 'By ' + shot.author)
@@ -233,7 +243,7 @@ document.querySelector('#copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(shot.content);
     if (currentShot === shot && detail.open) copyStatus.textContent = 'Copied to clipboard.';
-    if (account && (isPublishedShot(shot) || builtInIds.has(shot.id))) {
+    if (communityEnabled && account && (isPublishedShot(shot) || builtInIds.has(shot.id))) {
       void api('/api/shots/' + encodeURIComponent(shot.id) + '/copy', {method: 'POST'}).catch(() => {});
     }
   } catch {
@@ -475,7 +485,7 @@ async function loadCommunity() {
       return true;
     });
     communityStatus.textContent = mine && submissionNotice ? submissionNotice : mine && !communityShots.length
-      ? 'No submissions yet. Use Submit a Shot to contribute.'
+      ? (communityEnabled ? 'No submissions yet. Use Submit a Shot to contribute.' : 'No submissions yet. Registration and contributions are paused.')
       : sort === 'trending' && !communityShots.some(shot => shot.copyCount > 0)
         ? 'No public copy activity yet. Rankings will update when signed-in users copy Shots.'
         : '';
@@ -521,6 +531,51 @@ withdrawShot.addEventListener('click', async () => {
     if (detail.open && currentShot === shot) copyStatus.textContent = error.message;
   } finally { withdrawShot.disabled = false; }
 });
+deleteSubmission.addEventListener('click', async () => {
+  const shot = currentShot;
+  if (!shot || !ownedShotRecords.has(shot) || !account ||
+      !window.confirm('Permanently delete this submission from One Shot? This cannot be undone. Copies saved by other people cannot be recalled.')) return;
+  deleteSubmission.disabled = true;
+  try {
+    await api('/api/shots/' + encodeURIComponent(shot.id) + '/delete', {method: 'POST', data: {confirm: true}});
+    if (detail.open && currentShot === shot) detail.close();
+    communitySort = 'mine';
+    if (view === 'community') await loadCommunity();
+    communityStatus.textContent = 'Submission permanently deleted from the active One Shot database.';
+  } catch (error) {
+    if (detail.open && currentShot === shot) copyStatus.textContent = error.message;
+  } finally { deleteSubmission.disabled = false; }
+});
+reportShot.addEventListener('click', () => {
+  if (!account || !currentShot || !isPublishedShot(currentShot) || builtInIds.has(currentShot.id) || ownedShotRecords.has(currentShot)) return;
+  reportForm.hidden = false;
+  reportForm.elements.reason.focus();
+});
+document.querySelector('#cancel-report').addEventListener('click', () => {
+  reportForm.hidden = true;
+  reportForm.reset();
+  reportShot.focus();
+});
+reportForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const shot = currentShot;
+  const reason = reportForm.elements.reason.value;
+  if (!account || !shot || !isPublishedShot(shot) || builtInIds.has(shot.id) || ownedShotRecords.has(shot) ||
+      !['privacy','spam','harmful','other'].includes(reason)) return;
+  const submit = reportForm.querySelector('[type="submit"]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    await api('/api/shots/' + encodeURIComponent(shot.id) + '/report', {method: 'POST', data: {reason}});
+    if (detail.open && currentShot === shot) {
+      reportForm.hidden = true;
+      reportForm.reset();
+      copyStatus.textContent = 'Report received for moderation.';
+    }
+  } catch (error) {
+    if (detail.open && currentShot === shot) copyStatus.textContent = error.message;
+  } finally { submit.disabled = false; }
+});
 
 const accountButton = document.querySelector('#account-button');
 const accountStatus = document.querySelector('#account-status');
@@ -531,35 +586,145 @@ const loginForm = document.querySelector('#login-form');
 const aliasForm = document.querySelector('#alias-form');
 const socialLogin = document.querySelector('#social-login');
 let availableProviders = [];
-let legacySignup = true;
+let legacySignup = false;
+let turnstileSiteKey = null;
+let turnstileToken = '';
+let turnstileWidget = null;
+let turnstileScript = null;
+let widgetKey = null;
+let providerRequest = 0;
+const authChallenge = document.querySelector('#auth-challenge');
+const turnstileStatus = document.querySelector('#turnstile-status');
+const accountMaintenance = document.querySelector('#account-maintenance');
+function updateOnboarding() {
+  communityMaintenance.hidden = communityEnabled;
+  submitPublic.disabled = !communityEnabled;
+  if (currentShot) {
+    submitCopy.hidden = !communityEnabled || !isPrivateShot(currentShot);
+  }
+  accountMaintenance.hidden = communityEnabled && Boolean(turnstileSiteKey);
+  accountMaintenance.textContent = !turnstileSiteKey
+    ? 'Registration and sign-in are unavailable while security configuration is completed. Already signed-in users can manage their existing account.'
+    : 'Registration and new contributions are currently paused. You can still manage your existing account.';
+  socialLogin.hidden = !communityEnabled || !turnstileSiteKey || availableProviders.length === 0;
+  createForm.hidden = !communityEnabled || !turnstileSiteKey || !legacySignup;
+  loginForm.hidden = !turnstileSiteKey;
+  for (const provider of ['google','github']) {
+    const button = document.querySelector('#'+provider+'-login');
+    button.hidden = !availableProviders.includes(provider);
+  }
+  authChallenge.hidden = !turnstileSiteKey;
+  if (accountDialog.open && !account && turnstileSiteKey) void ensureTurnstile();
+}
+function loadTurnstile() {
+  if (window.turnstile?.render) return Promise.resolve(window.turnstile);
+  if (turnstileScript) return turnstileScript;
+  turnstileScript = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.addEventListener('load', () => {
+      if (window.turnstile?.render) resolve(window.turnstile);
+      else reject(new Error('Security check did not load.'));
+    }, {once: true});
+    script.addEventListener('error', () => {
+      script.remove();
+      reject(new Error('Security check could not load.'));
+    }, {once: true});
+    document.head.append(script);
+  }).catch(error => { turnstileScript = null; throw error; });
+  return turnstileScript;
+}
+async function ensureTurnstile() {
+  try {
+    const key = turnstileSiteKey;
+    if (!key || !accountDialog.open || account) return;
+    const turnstile = await loadTurnstile();
+    if (!accountDialog.open || account || key !== turnstileSiteKey) return;
+    if (widgetKey === key && turnstileWidget !== null) return;
+    if (turnstileWidget !== null) turnstile.remove(turnstileWidget);
+    turnstileToken = '';
+    turnstileWidget = null;
+    widgetKey = key;
+    turnstileWidget = turnstile.render('#turnstile-widget', {
+      sitekey: key, action: 'oneshot_auth', appearance: 'always', 'response-field': false,
+      callback: token => { if (key === turnstileSiteKey) { turnstileToken = token; turnstileStatus.textContent = 'Security check complete.'; } },
+      'expired-callback': () => { turnstileToken = ''; turnstileStatus.textContent = 'Security check expired. Please complete it again.'; },
+      'error-callback': () => { turnstileToken = ''; turnstileStatus.textContent = 'Security check failed. Please try again.'; }
+    });
+  } catch {
+    turnstileToken = '';
+    turnstileStatus.textContent = 'Security check unavailable. Try reloading this page.';
+  }
+}
+function consumeAuthChallenge() {
+  if (!turnstileSiteKey || !turnstileToken) {
+    accountStatus.textContent = 'Complete the security check first.';
+    return null;
+  }
+  const token = turnstileToken;
+  turnstileToken = '';
+  turnstileStatus.textContent = 'Checking…';
+  return token;
+}
+function clearAuthWidget() {
+  turnstileToken = '';
+  turnstileStatus.textContent = '';
+  if (turnstileWidget !== null) {
+    try { window.turnstile?.remove(turnstileWidget); } catch {}
+  }
+  turnstileWidget = null;
+  widgetKey = null;
+}
+function resetAuthChallenge() {
+  turnstileToken = '';
+  turnstileStatus.textContent = '';
+  if (turnstileWidget !== null) {
+    try { window.turnstile?.reset(turnstileWidget); } catch { turnstileStatus.textContent = 'Reload to repeat the security check.'; }
+  }
+}
 async function refreshProviders() {
+  const request = ++providerRequest;
   try {
     const result = await api('/api/auth/providers');
+    if (request !== providerRequest) return;
     availableProviders = Array.isArray(result.providers) ? result.providers.filter(p => ['google','github'].includes(p)) : [];
+    communityEnabled = result.communityEnabled === true || result.communityEnabled === undefined;
     legacySignup = result.legacySignup !== false;
-  } catch { availableProviders = []; }
-  socialLogin.hidden = availableProviders.length === 0;
-  createForm.hidden = !legacySignup;
-  for (const provider of ['google','github']) document.querySelector('#'+provider+'-login').hidden = !availableProviders.includes(provider);
+    const nextKey = typeof result.turnstileSiteKey === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(result.turnstileSiteKey) ? result.turnstileSiteKey : null;
+    if (nextKey !== turnstileSiteKey) clearAuthWidget();
+    turnstileSiteKey = nextKey;
+  } catch {
+    if (request !== providerRequest) return;
+    availableProviders = [];
+    legacySignup = false;
+    communityEnabled = false;
+    clearAuthWidget();
+    turnstileSiteKey = null;
+  }
+  updateOnboarding();
 }
 for (const provider of ['google','github']) {
   document.querySelector('#'+provider+'-login').addEventListener('click', async () => {
-    if (accountBusy || !availableProviders.includes(provider)) return;
+    if (accountBusy || !communityEnabled || !availableProviders.includes(provider)) return;
+    const token = consumeAuthChallenge();
+    if (!token) return;
     accountControls(true);
     accountStatus.textContent = 'Opening secure sign-in…';
     try {
-      const result = await api('/api/auth/'+provider,{method:'POST'});
+      const result = await api('/api/auth/'+provider,{method:'POST', data:{turnstileToken:token}});
       const target = new URL(result.url);
       if (target.protocol !== 'https:' || !/^[a-z0-9]{20}\.supabase\.co$/.test(target.hostname) ||
           target.port || target.username || target.password || target.pathname !== '/auth/v1/authorize')
         throw new Error('Invalid sign-in destination.');
       location.assign(target.href);
-    } catch (error) { accountStatus.textContent=error.message; accountControls(false); }
+    } catch (error) { accountStatus.textContent=error.message; }
+    finally { resetAuthChallenge(); accountControls(false); }
   });
 }
 aliasForm.addEventListener('submit', async event => {
   event.preventDefault();
-  if(accountBusy) return;
+  if(accountBusy || !account) return;
   accountControls(true);
   try {
     const result=await api('/api/alias',{method:'POST',data:Object.fromEntries(new FormData(aliasForm))});
@@ -577,6 +742,8 @@ function updateAccount(next) {
   document.querySelector('#account-signed-out').hidden = !!account;
   document.querySelector('#account-identity').textContent = account ? 'Signed in as ' + account.alias : '';
   aliasForm.elements.alias.value = account ? account.alias : '';
+  if (account) clearAuthWidget();
+  updateOnboarding();
 }
 async function refreshAccount() {
   const request = ++accountRequest;
@@ -596,12 +763,14 @@ function openAccount(message = '') {
   void refreshProviders();
   accountStatus.textContent = message;
   if (!accountDialog.open) accountDialog.showModal();
+  if (!account && turnstileSiteKey) void ensureTurnstile();
 }
 accountButton.addEventListener('click', () => openAccount());
 accountDialog.addEventListener('close', () => {
   clearRecovery();
   createForm.reset();
   loginForm.reset();
+  clearAuthWidget();
   accountStatus.textContent = '';
 });
 function accountControls(busy) {
@@ -613,9 +782,11 @@ function confirmRecoveryClose() {
 }
 accountDialog.addEventListener('cancel', event => { if (accountBusy || !confirmRecoveryClose()) event.preventDefault(); });
 async function authenticate(form, creating) {
-  if (accountBusy) return;
+  if (accountBusy || (creating && (!communityEnabled || !legacySignup))) return;
+  const token = consumeAuthChallenge();
+  if (!token) return;
   ++accountRequest;
-  const data = Object.fromEntries(new FormData(form));
+  const data = {...Object.fromEntries(new FormData(form)), turnstileToken: token};
   form.reset();
   accountControls(true);
   accountStatus.textContent = creating ? 'Creating account…' : 'Signing in…';
@@ -632,7 +803,7 @@ async function authenticate(form, creating) {
     accountStatus.textContent = creating ? 'Account created.' : 'Signed in.';
     if (view === 'community') loadCommunity();
   } catch (error) { accountStatus.textContent = error.message; }
-  finally { accountControls(false); }
+  finally { resetAuthChallenge(); accountControls(false); }
 }
 createForm.addEventListener('submit', event => { event.preventDefault(); authenticate(createForm, true); });
 loginForm.addEventListener('submit', event => { event.preventDefault(); authenticate(loginForm, false); });
@@ -650,6 +821,28 @@ document.querySelector('#account-mine').addEventListener('click', () => {
   accountDialog.close();
   communitySort = 'mine';
   setView('community');
+});
+async function manageAccount(path, data, message) {
+  if (!account || accountBusy) return;
+  ++accountRequest;
+  accountControls(true);
+  try {
+    await api(path, {method:'POST', data});
+    updateAccount(null);
+    submissionNotice = '';
+    clearRecovery();
+    accountStatus.textContent = message;
+    if (view === 'community') loadCommunity();
+  } catch (error) { accountStatus.textContent = error.message; }
+  finally { accountControls(false); }
+}
+document.querySelector('#logout-all-button').addEventListener('click', async () => {
+  if (!confirmRecoveryClose() || !window.confirm('Sign out of One Shot on all devices?')) return;
+  await manageAccount('/api/logout-all', undefined, 'Signed out on all devices. Your private library is unchanged.');
+});
+document.querySelector('#delete-account-button').addEventListener('click', async () => {
+  if (!window.confirm('Permanently delete your One Shot account, its submissions and associated active database records? This cannot be undone. Your browser-local private library and external sign-in identity will remain.')) return;
+  await manageAccount('/api/delete-account', {confirm:true}, 'One Shot account and associated active database records deleted. Your private library is unchanged.');
 });
 document.querySelector('#logout-button').addEventListener('click', async () => {
   if (!recoveryPanel.hidden && !window.confirm('Have you safely saved your recovery code? It will not be shown again.')) return;
@@ -680,6 +873,7 @@ function resetReview() {
   reviewStatus.textContent = '';
 }
 function openSubmission(source) {
+  if (!communityEnabled) return;
   if (!account) {
     openAccount('Sign in or create an account before submitting a public Shot.');
     return;
@@ -697,7 +891,7 @@ function openSubmission(source) {
 }
 document.querySelector('#submit-public').addEventListener('click', () => openSubmission());
 submitCopy.addEventListener('click', () => {
-  if (!currentShot || !isPrivateShot(currentShot)) return;
+  if (!communityEnabled || !currentShot || !isPrivateShot(currentShot)) return;
   // Explicit copy into a separate form only; this action makes no network request.
   if (!account) {
     detail.close();
@@ -840,6 +1034,7 @@ function displayReview(result, reviewedDraft) {
 }
 document.querySelector('#request-review').addEventListener('click', async () => {
   if (submissionBusy) return;
+  if (!communityEnabled) { reviewStatus.textContent = 'Community review is paused.'; return; }
   if (!reviewConsent.checked) {
     reviewStatus.textContent = 'Confirm AI review consent before sending the draft.';
     reviewConsent.focus();
@@ -861,6 +1056,7 @@ document.querySelector('#request-review').addEventListener('click', async () => 
 submissionForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (submissionBusy) return;
+  if (!communityEnabled) { submissionStatus.textContent = 'Community submissions are paused.'; return; }
   const draft = readSubmission();
   if (!draft || !publicationConsent.checked || !checkDraftPrivacy(draft, submissionStatus)) return;
   if (!window.confirm('Submit this exact draft for moderation and possible public publication under your alias?')) return;

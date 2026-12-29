@@ -1,10 +1,28 @@
 // Server-side Supabase Auth PKCE. No provider secret or Supabase service-role key.
-import { createSocialSession } from './auth.js';
+import { createSocialSession, clientRateAllowed } from './auth.js';
 
 const COOKIE = '__Host-oneshot-pkce';
 const PROVIDERS = new Set(['google', 'github']);
-const cookie = (value, age = 600) => `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
+const FLOW_AGE = 600;
+const RATE_WINDOW = 900;
+const START_MAX = 10;
+const CALLBACK_MAX = 20;
+export const SOCIAL_SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS oauth_flows (
+    verifier_hash TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    project_origin TEXT NOT NULL,
+    site_origin TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS oauth_flows_expires ON oauth_flows(expires_at)'
+];
+const nowSeconds = () => Math.floor(Date.now()/1000);
+const cookie = (value, age = FLOW_AGE) => `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
 const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const verifierHash = async verifier => base64url(new Uint8Array(
+  await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
+));
 const json = (value,status=200,headers={}) => Response.json(value,{status,headers:{
   'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',...headers
 }});
@@ -30,17 +48,23 @@ function callbackResult(success, sessionCookie) {
   if(sessionCookie) headers.append('Set-Cookie',sessionCookie);
   return new Response(null,{status:303,headers});
 }
-async function start(request,cfg,provider,db) {
+async function start(request,cfg,provider,env) {
   if(!cfg||!cfg.providers.includes(provider)) return json({error:'Social sign-in is not configured.'},503);
   if(new URL(request.url).origin!==cfg.origin||request.headers.get('Origin')!==cfg.origin)
     return json({error:'Origin not allowed.'},403);
-  // Bound unauthenticated attempts without storing raw IPs.
-  const bucket=Math.floor(Date.now()/3600000);
-  const quota=await db.prepare(`INSERT INTO auth_limits(scope,bucket,count) VALUES ('social-start',?,1)
-    ON CONFLICT(scope,bucket) DO UPDATE SET count=count+1 WHERE count<180`).bind(bucket).run();
-  if(!quota.meta.changes) return json({error:'Too many sign-in attempts.'},429);
+  // Per-client bound prevents one source from exhausting a site-wide sign-in bucket.
+  if(!await clientRateAllowed(request,env,'social-start',START_MAX,RATE_WINDOW))
+    return json({error:'Too many sign-in attempts.'},429,{'Retry-After':String(RATE_WINDOW)});
   const verifier=base64url(crypto.getRandomValues(new Uint8Array(48)));
-  const challenge=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+  const challenge=await verifierHash(verifier);
+  const now=nowSeconds();
+  // Only a one-way digest is stored. Neither raw verifier, code nor provider
+  // tokens enter the database. Records are short-lived and single-use.
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM oauth_flows WHERE expires_at<=?').bind(now),
+    env.DB.prepare(`INSERT INTO oauth_flows(verifier_hash,provider,project_origin,site_origin,expires_at)
+      VALUES (?,?,?,?,?)`).bind(challenge,provider,cfg.base,cfg.origin,now+FLOW_AGE)
+  ]);
   const url=new URL('/auth/v1/authorize',cfg.base);
   url.searchParams.set('provider',provider);
   url.searchParams.set('redirect_to',cfg.origin+'/api/auth/callback');
@@ -57,6 +81,18 @@ async function callback(request,cfg,env,fetcher) {
   if(url.searchParams.has('error')||url.searchParams.getAll('code').length!==1||!code||code.length>1024||
     !verifier||!/^[A-Za-z0-9_-]{64}$/.test(verifier)) return callbackResult(false);
   try {
+    // Throttle independently of starts; even syntactically valid fabricated
+    // cookies must never reach the provider without an issued flow.
+    if(!await clientRateAllowed(request,env,'social-callback',CALLBACK_MAX,RATE_WINDOW))
+      return callbackResult(false);
+    const challenge=await verifierHash(verifier);
+    // SQLite's atomic DELETE RETURNING means two concurrent callbacks cannot
+    // both claim the same row. Consume before contacting the provider, even if
+    // exchange later fails; the user must initiate another fresh flow.
+    const flow=await env.DB.prepare(`DELETE FROM oauth_flows WHERE verifier_hash=?
+      AND expires_at>? AND project_origin=? AND site_origin=? RETURNING provider`)
+      .bind(challenge,nowSeconds(),cfg.base,cfg.origin).first();
+    if(!flow||!cfg.providers.includes(flow.provider)) return callbackResult(false);
     const exchange=await fetcher(cfg.base+'/auth/v1/token?grant_type=pkce',{
       method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json',Accept:'application/json'},
       body:JSON.stringify({auth_code:code,code_verifier:verifier}),redirect:'error',signal:AbortSignal.timeout(10000)
@@ -72,7 +108,7 @@ async function callback(request,cfg,env,fetcher) {
     if(!profile.ok) return callbackResult(false);
     const user=await profile.json();
     if(typeof user.id!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)||
-      !Array.isArray(user.app_metadata?.providers)||!user.app_metadata.providers.some(p=>cfg.providers.includes(p)))
+      !Array.isArray(user.app_metadata?.providers)||!user.app_metadata.providers.includes(flow.provider))
       return callbackResult(false);
     const session=await createSocialSession(request,env,cfg.base,user.id);
     return callbackResult(true,session);
@@ -86,6 +122,6 @@ export async function socialRoute(request,env,path,fetcher=fetch) {
   const match=path.match(/^\/api\/auth\/(google|github)$/);
   if(!match) return null;
   if(request.method!=='POST') return json({error:'Method not allowed.'},405);
-  try {return await start(request,cfg,match[1],env.DB);}
+  try {return await start(request,cfg,match[1],env);}
   catch {return json({error:'Sign-in temporarily unavailable.'},503);}
 }

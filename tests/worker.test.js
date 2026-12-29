@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import worker from '../server/worker.js';
+import worker, {cleanup} from '../server/worker.js';
+import {authRoute} from '../server/auth.js';
+import {verifyTurnstile} from '../server/turnstile.js';
 import {readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 
@@ -23,20 +25,27 @@ function fixture() {
     }
   };
   let aiCalls=0;
-  const env={DB,AI:{run:async()=>{aiCalls++;return {response:{score:80,summary:'A clear task.',suggestions:[{
+  const env={DB,COMMUNITY_ENABLED:'true',RATE_LIMIT_SECRET:'synthetic-test-only-credential-not-real',
+    SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_test_only',
+    SUPABASE_SITE_ORIGIN:'https://one-shot.example',TURNSTILE_SITE_KEY:'synthetic_site_key',
+    TURNSTILE_SECRET_KEY:'synthetic-secret-not-real',AI:{run:async()=>{aiCalls++;return {response:{score:80,summary:'A clear task.',suggestions:[{
     issue:'Missing constraints',original:'Compare options.',replacement:'Compare options against the budget.',reason:'Clarifies the selection.'
   }]}}}}};
   async function call(path,method='GET',data,cookie,origin='https://one-shot.example') {
-    const headers={Origin:origin};
+    const headers={Origin:origin,'CF-Connecting-IP':'192.0.2.123'};
     if(cookie) headers.Cookie=cookie;
     if(data!==undefined) headers['Content-Type']='application/json';
     return worker.fetch(new Request('https://one-shot.example'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)}),env);
   }
   async function account(alias) {
-    const res=await call('/api/account','POST',{alias});assert.equal(res.status,201);
+    // Create synthetic legacy users directly in test setup; actual public signup is disabled.
+    await call('/api/auth/providers');
+    const res=await authRoute(new Request('https://one-shot.example/api/account',{method:'POST',headers:{
+      Origin:'https://one-shot.example','CF-Connecting-IP':'192.0.2.123','Content-Type':'application/json'
+    },body:JSON.stringify({alias})}),{...env,SUPABASE_URL:undefined},'/api/account');assert.equal(res.status,201);
     return res.headers.get('Set-Cookie').split(';')[0];
   }
-  return {sql,call,account,calls:()=>aiCalls};
+  return {sql,env,call,account,calls:()=>aiCalls};
 }
 const prompt={title:'Compare options',description:'Choose a suitable option.',category:'Shopping',content:'Compare options.',consent:true};
 test('community publishing, review, moderation, ownership and distinct copy events',async()=>{
@@ -74,4 +83,71 @@ test('build allowlists only browser assets',async()=>{
   execFileSync(process.execPath,['scripts/build.mjs'],{cwd:new URL('../',import.meta.url)});
   assert.deepEqual((await readdir(new URL('../dist/',import.meta.url))).sort(),
     ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css'].sort());
+});
+
+test('read-only mode defaults closed; missing secrets cannot enable registration',async()=>{
+  const f=fixture();const a=await f.account('sample_a');
+  f.env.COMMUNITY_ENABLED=undefined;
+  const config=await (await f.call('/api/auth/providers')).json();
+  assert.equal(config.communityEnabled,false);
+  assert.equal(config.legacySignup,false);
+  assert.equal((await f.call('/api/auth/google','POST',{turnstileToken:'synthetic'})).status,503);
+  assert.equal((await f.call('/api/account','POST',{alias:'sample'})).status,403);
+  assert.equal((await f.call('/api/shots','POST',prompt,a)).status,503);
+  assert.equal((await f.call('/api/review','POST',prompt,a)).status,503);
+  assert.equal((await f.call('/api/shots')).status,200);
+  f.env.COMMUNITY_ENABLED='true';delete f.env.TURNSTILE_SECRET_KEY;
+  assert.equal((await (await f.call('/api/auth/providers')).json()).communityEnabled,false);
+});
+test('deletion and reports enforce ownership; deletion removes related live data',async()=>{
+  const f=fixture();const a=await f.account('sample_a');const b=await f.account('sample_b');
+  const result=await f.call('/api/shots','POST',prompt,a);
+  assert.equal(result.status,201);const {shot}=await result.json();
+  const path='/api/shots/'+shot.id;
+  assert.equal((await f.call(path+'/report','POST',{reason:'spam'},b)).status,404);
+  f.sql.prepare("UPDATE shots SET status='published' WHERE id=?").run(shot.id);
+  assert.equal((await f.call(path+'/report','POST',{reason:'privacy'},b)).status,200);
+  assert.equal((await f.call(path+'/report','POST',{reason:'privacy'},b)).status,200);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM reports').get().n,1);
+  assert.equal((await f.call(path+'/copy','POST',undefined,b)).status,200);
+  assert.equal((await f.call(path+'/delete','POST',{confirm:true},b)).status,404);
+  assert.equal((await f.call(path+'/delete','POST',{confirm:false},a)).status,400);
+  assert.equal((await f.call(path+'/delete','POST',{confirm:true},a)).status,200);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM reports').get().n,0);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM copy_events').get().n,0);
+  const next=await f.call('/api/shots','POST',prompt,a); assert.equal(next.status,201);
+  assert.equal((await f.call('/api/delete-account','POST',{confirm:true},a)).status,200);
+  assert.equal((await (await f.call('/api/me','GET',undefined,a)).json()).account,null);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM shots').get().n,0);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM accounts').get().n,1);
+  assert.equal((await f.call('/api/mine','GET',undefined,b)).status,200);
+});
+test('retention deletes expired pending and withdrawn content',async()=>{
+  const f=fixture();const a=await f.account('sample_a');
+  const first=await (await f.call('/api/shots','POST',prompt,a)).json();
+  const second=await (await f.call('/api/shots','POST',prompt,a)).json();
+  const third=await (await f.call('/api/shots','POST',prompt,a)).json();
+  f.sql.prepare("UPDATE shots SET created_at='2000-01-01' WHERE id=?").run(first.shot.id);
+  await f.call('/api/shots/'+second.shot.id+'/withdraw','POST',undefined,a);
+  f.sql.prepare("UPDATE withdrawals SET withdrawn_at='2000-01-01'").run();
+  f.sql.prepare("UPDATE shots SET status='published',created_at='2000-01-01' WHERE id=?").run(third.shot.id);
+  await cleanup(f.env);
+  assert.deepEqual(f.sql.prepare('SELECT id FROM shots').all().map(row=>row.id),[third.shot.id]);
+});
+test('Turnstile verifier fails closed, checks action and hostname, never returns secret',async()=>{
+  const f=fixture();const request=new Request('https://one-shot.example');
+  let calls=0;
+  const mock=async(url,options)=>{
+    calls++;assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    assert.equal(JSON.parse(options.body).response,'synthetic-token');
+    assert.equal(options.redirect,'error');
+    return Response.json({success:true,action:'oneshot_auth',hostname:'one-shot.example'});
+  };
+  assert.equal(await verifyTurnstile(request,f.env,'',mock),false);
+  assert.equal(calls,0);
+  assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',mock),true);
+  assert.equal(calls,1);
+  assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>Response.json({success:true,action:'wrong',hostname:'one-shot.example'})),false);
+  assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>Response.json({success:true,action:'oneshot_auth',hostname:'another.example'})),false);
+  assert.equal(await verifyTurnstile(request,f.env,'synthetic-token',async()=>{throw Error('private details');}),false);
 });

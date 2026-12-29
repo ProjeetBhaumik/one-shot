@@ -1,13 +1,14 @@
 import { firstShot } from '../seed.js';
 import { starterShots } from '../starter-shots.js';
-import { AUTH_SCHEMA_SQL, authRoute, getAccount } from './auth.js';
-import { socialRoute } from './social.js';
+import { AUTH_SCHEMA_SQL, authRoute, getAccount, clientRateAllowed, validPublicAlias } from './auth.js';
+import { SOCIAL_SCHEMA_SQL, socialRoute, socialProviders } from './social.js';
+import { turnstileSiteKey, verifyTurnstile } from './turnstile.js';
 import { validateSubmission, screenSubmission, reviewSubmission } from './review.js';
 
 const BUILT_INS = [firstShot, ...starterShots].map(shot => ({
   ...shot, author: 'One Shot', createdAt: null, reviewed: false, status: 'published'
 }));
-const schemas = [...AUTH_SCHEMA_SQL,
+const schemas = [...AUTH_SCHEMA_SQL, ...SOCIAL_SCHEMA_SQL,
   `CREATE TABLE IF NOT EXISTS shots (
     id TEXT PRIMARY KEY, author_id TEXT NOT NULL REFERENCES accounts(id),
     author_alias TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
@@ -28,6 +29,15 @@ const schemas = [...AUTH_SCHEMA_SQL,
   `CREATE TABLE IF NOT EXISTS reviewed_versions (
     account_id TEXT NOT NULL REFERENCES accounts(id), digest TEXT NOT NULL, day TEXT NOT NULL,
     PRIMARY KEY(account_id,digest)
+  )`,
+  `CREATE TABLE IF NOT EXISTS withdrawals (
+    shot_id TEXT PRIMARY KEY REFERENCES shots(id) ON DELETE CASCADE, withdrawn_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS reports (
+    shot_id TEXT NOT NULL REFERENCES shots(id) ON DELETE CASCADE,
+    reporter_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK(reason IN ('privacy','spam','harmful','other')),
+    created_at TEXT NOT NULL, PRIMARY KEY(shot_id,reporter_id)
   )`
 ];
 const ready = new WeakMap();
@@ -96,26 +106,56 @@ async function body(request) {
     return parsed && typeof parsed==='object' && !Array.isArray(parsed) ? parsed : null;
   } catch { return null; } finally { reader.releaseLock(); }
 }
+function communityOpen(env) {
+  return env.COMMUNITY_ENABLED === 'true' && !!turnstileSiteKey(env) &&
+    typeof env.RATE_LIMIT_SECRET === 'string' && env.RATE_LIMIT_SECRET.length >= 32 &&
+    socialProviders(env).length > 0;
+}
+const readOnly = () => error('Community registration and contributions are temporarily paused.',503);
+const clearSession = () => Response.json({ok:true},{headers:{
+  'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+  'Set-Cookie':'__Host-oneshot-session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
+}});
+const CONFIRM = /^(?:privacy|spam|harmful|other)$/;
 async function api(request, env, url) {
   const path=url.pathname, method=request.method, db=env.DB;
   if (method !== 'GET' && method !== 'POST') return error('Method not allowed.',405);
   if (method === 'POST' && request.headers.get('Origin') !== url.origin) return error('Origin not allowed.',403);
   if (!db) return error('Community service temporarily unavailable.',503);
   await init(db);
+  const enabled=communityOpen(env);
+  if(path==='/api/auth/providers'&&method==='GET') return json({
+    providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env)
+  });
+  // Disable public recovery-code registration; legacy codes remain usable for existing accounts.
+  if(path==='/api/account'&&method==='POST') return error('New registrations use social sign-in.',403);
+  if(!enabled&&(/^\/api\/auth\/(google|github|callback)$/.test(path)||
+      (method==='POST'&&(path==='/api/review'||path==='/api/shots')))) return readOnly();
+  if(method==='POST'&&(/^\/api\/auth\/(google|github)$/.test(path)||path==='/api/login')) {
+    // Rate limit first so invalid challenges cannot flood the upstream verifier.
+    if(!await clientRateAllowed(request,env,'challenge',15,3600)) return error('Too many authentication attempts.',429);
+    const input=await body(request);
+    if(!input||!await verifyTurnstile(request,env,input.turnstileToken,fetch))
+      return error('Complete the security check and try again.',403);
+    const headers=new Headers(request.headers);
+    headers.delete('Content-Length');
+    delete input.turnstileToken;
+    request=new Request(request.url,{method,headers,body:JSON.stringify(input)});
+  }
   const social=await socialRoute(request,env,path);
   if (social) return social;
   const auth=await authRoute(request,env,path);
   if (auth) return auth;
   if (method==='GET' && path==='/api/shots') {
     const counts=await countCopies(db);
-    const {results}=await db.prepare(`SELECT ${columns} FROM shots WHERE status='published' ORDER BY created_at DESC LIMIT 1000`).all();
+    const {results}=await db.prepare(`SELECT ${columns} FROM shots WHERE status='published' ORDER BY created_at DESC LIMIT 100`).all();
     const shots=[...BUILT_INS.map(s=>({...s,copyCount:counts.get(s.id)||0})),...results.map(s=>serialize(s,counts))];
     const byNew=(a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'');
     if(url.searchParams.get('sort')==='trending') shots.sort((a,b)=>b.copyCount-a.copyCount||byNew(a,b));
     else shots.sort(byNew);
     return json({shots});
   }
-  const match=path.match(/^\/api\/shots\/([a-zA-Z0-9-]{1,100})(?:\/(copy|withdraw))?$/);
+  const match=path.match(/^\/api\/shots\/([a-zA-Z0-9-]{1,100})(?:\/(copy|withdraw|delete|report))?$/);
   if (match && method==='GET' && !match[2]) {
     const shot=await publicShot(db,match[1],await countCopies(db));
     return shot ? json({shot}) : error('Shot not found.',404);
@@ -124,7 +164,7 @@ async function api(request, env, url) {
   if (match && method==='POST' && match[2]==='copy') {
     const shot=await publicShot(db,match[1],new Map());
     if(!shot) return error('Shot not found.',404);
-    if (!account) return json({ok:true}); // anonymous copies are not tracked
+    if (!account || !enabled) return json({ok:true}); // anonymous and read-only copies are not tracked
     if (!await limit(db,'copy:'+account.id,100)) return error('Daily copy tracking limit reached.',429);
     await db.batch([
       db.prepare('DELETE FROM copy_events WHERE day < ?').bind(daysAgo(6)),
@@ -138,8 +178,50 @@ async function api(request, env, url) {
     return json({shots:results.map(s=>serialize(s))});
   }
   if(match && method==='POST' && match[2]==='withdraw') {
-    const result=await db.prepare("UPDATE shots SET status='withdrawn' WHERE id=? AND author_id=? AND status!='withdrawn'").bind(match[1],account.id).run();
-    return result.meta.changes ? json({ok:true}) : error('Shot not found.',404);
+    const results=await db.batch([
+      db.prepare("INSERT OR IGNORE INTO withdrawals(shot_id,withdrawn_at) SELECT id,? FROM shots WHERE id=? AND author_id=? AND status!='withdrawn'")
+        .bind(new Date().toISOString(),match[1],account.id),
+      db.prepare("UPDATE shots SET status='withdrawn' WHERE id=? AND author_id=? AND status!='withdrawn'").bind(match[1],account.id)
+    ]);
+    return results[1].meta.changes ? json({ok:true}) : error('Shot not found.',404);
+  }
+  if(match && method==='POST' && match[2]==='delete') {
+    if((await body(request))?.confirm!==true) return error('Explicit deletion confirmation required.',400);
+    const id=match[1];
+    const results=await db.batch([
+      db.prepare('DELETE FROM copy_events WHERE shot_id=? AND EXISTS (SELECT 1 FROM shots WHERE id=? AND author_id=?)').bind(id,id,account.id),
+      db.prepare('DELETE FROM reports WHERE shot_id=? AND EXISTS (SELECT 1 FROM shots WHERE id=? AND author_id=?)').bind(id,id,account.id),
+      db.prepare('DELETE FROM withdrawals WHERE shot_id=? AND EXISTS (SELECT 1 FROM shots WHERE id=? AND author_id=?)').bind(id,id,account.id),
+      db.prepare('DELETE FROM shots WHERE id=? AND author_id=?').bind(id,account.id)
+    ]);
+    return results[3].meta.changes?json({ok:true}):error('Shot not found.',404);
+  }
+  if(match && method==='POST' && match[2]==='report') {
+    const input=await body(request);
+    if(typeof input?.reason!=='string'||!CONFIRM.test(input.reason)) return error('Choose a report reason.',400);
+    if(!await limit(db,'report:'+account.id,10)) return error('Daily report limit reached.',429);
+    const result=await db.prepare(`INSERT OR IGNORE INTO reports(shot_id,reporter_id,reason,created_at)
+       SELECT id,?,?,? FROM shots WHERE id=? AND status='published'`)
+      .bind(account.id,input.reason,new Date().toISOString(),match[1]).run();
+    if(result.meta.changes) return json({ok:true});
+    const existing=await db.prepare('SELECT 1 FROM reports WHERE shot_id=? AND reporter_id=?').bind(match[1],account.id).first();
+    return existing?json({ok:true}):error('Shot not found.',404);
+  }
+  if(method==='POST' && path==='/api/delete-account') {
+    if((await body(request))?.confirm!==true) return error('Explicit deletion confirmation required.',400);
+    const id=account.id;
+    await db.batch([
+      db.prepare('DELETE FROM copy_events WHERE account_id=? OR shot_id IN (SELECT id FROM shots WHERE author_id=?)').bind(id,id),
+      db.prepare('DELETE FROM reports WHERE reporter_id=? OR shot_id IN (SELECT id FROM shots WHERE author_id=?)').bind(id,id),
+      db.prepare('DELETE FROM withdrawals WHERE shot_id IN (SELECT id FROM shots WHERE author_id=?)').bind(id),
+      db.prepare('DELETE FROM reviewed_versions WHERE account_id=?').bind(id),
+      db.prepare('DELETE FROM shots WHERE author_id=?').bind(id),
+      db.prepare('DELETE FROM sessions WHERE account_id=?').bind(id),
+      db.prepare('DELETE FROM limits WHERE scope IN (?,?,?,?,?)').bind('copy:'+id,'review:'+id,'submit:'+id,'report:'+id,'alias:'+id),
+      db.prepare('DELETE FROM auth_limits WHERE scope IN (?,?)').bind('account:'+id,'alias:'+id),
+      db.prepare('DELETE FROM accounts WHERE id=?').bind(id)
+    ]);
+    return clearSession();
   }
   if(method==='POST' && (path==='/api/review'||path==='/api/shots')) {
     const input=await body(request);
@@ -148,6 +230,9 @@ async function api(request, env, url) {
     try { submission=validateSubmission(input); }
     catch(e) { return error(e.message,400); }
     if(screenSubmission(submission).length) return json({error:'Remove possible sensitive information before sharing.',warnings:screenSubmission(submission)},400);
+    if(path==='/api/shots'&&!validPublicAlias(account.alias)) return error('Choose an available safe public alias before submitting.',400);
+    if(!await clientRateAllowed(request,env,path==='/api/review'?'review':'submit',path==='/api/review'?3:8,86400))
+      return error('Daily request limit reached.',429);
     if(path==='/api/review') {
       if (!env.AI) return error('AI review is temporarily unavailable. You can still submit manually.',503);
       if (!await limit(db,'review:'+account.id,2) || !await limit(db,'review:global',5)) return error('Free daily review limit reached. Try again tomorrow.',429);
@@ -176,7 +261,28 @@ async function api(request, env, url) {
   }
   return error('Not found.',404);
 }
+// Retention routine runs daily; published prompts remain until owner deletion.
+export async function cleanup(env) {
+  if(!env.DB) return;
+  const db=env.DB;
+  await init(db);
+  const expired="SELECT id FROM shots WHERE (status='pending' AND created_at < ?) OR (status='withdrawn' AND COALESCE((SELECT withdrawn_at FROM withdrawals WHERE shot_id=shots.id),created_at) < ?)";
+  const args=[daysAgo(90),daysAgo(30)];
+  await db.batch([
+    db.prepare('DELETE FROM copy_events WHERE day < ? OR shot_id IN ('+expired+')').bind(daysAgo(6),...args),
+    db.prepare('DELETE FROM reports WHERE created_at < ? OR shot_id IN ('+expired+')').bind(daysAgo(90),...args),
+    db.prepare('DELETE FROM shots WHERE id IN ('+expired+')').bind(...args),
+    db.prepare('DELETE FROM withdrawals WHERE shot_id NOT IN (SELECT id FROM shots)'),
+    db.prepare('DELETE FROM reviewed_versions WHERE day < ?').bind(daysAgo(7)),
+    db.prepare('DELETE FROM limits WHERE day < ?').bind(daysAgo(7)),
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now()/1000)),
+    db.prepare('DELETE FROM auth_limits WHERE bucket < ?').bind(Math.floor(Date.now()/3600000)-48),
+    db.prepare('DELETE FROM client_limits WHERE bucket_start < ?').bind(Math.floor(Date.now()/1000)-172800),
+    db.prepare('DELETE FROM oauth_flows WHERE expires_at <= ?').bind(Math.floor(Date.now()/1000))
+  ]);
+}
 export default {
+  async scheduled(_event, env, ctx) {ctx.waitUntil(cleanup(env));},
   async fetch(request,env) {
     const url=new URL(request.url);
     if (url.pathname==='/api'||url.pathname.startsWith('/api/')) {

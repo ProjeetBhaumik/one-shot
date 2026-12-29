@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f1e8">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'">
 <meta name="description" content="Find and reuse AI prompts for the task at hand.">
 <title>One Shot | A prompt library</title>
 <link rel="stylesheet" href="style.css">
@@ -27,7 +28,7 @@
     <div class="hero-content">
       <h1 id="hero-title">What do you want to do?</h1>
       <p class="intro" id="hero-intro">Find a prompt for a task, or save one you’d use again.</p>
-      <form id="task-search" class="task-search">
+      <form method="post" action="about:blank" id="task-search" class="task-search">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
         <input id="search" type="search" aria-label="Search Shots by task, keyword or category" placeholder="e.g. Help me build a web app">
@@ -52,8 +53,9 @@
           <button class="filter" id="latest-tab" type="button" aria-pressed="false">Latest</button>
           <button class="filter" id="mine-tab" type="button" aria-pressed="false">My submissions</button>
         </div>
-        <button class="button primary" id="submit-public" type="button">Submit a Shot</button>
+        <button class="button primary" id="submit-public" type="button" disabled>Submit a Shot</button>
       </div>
+      <p class="privacy-note" id="community-maintenance" role="status">Community registration and contributions are currently paused; public browsing remains available.</p>
       <p class="privacy-note" id="community-note">Trending counts signed-in copies of public Shots during the last 7 days, once per account and Shot per day. Private copies are never tracked.</p>
       <p class="community-status" id="community-status" role="status"></p>
     </div>
@@ -71,7 +73,12 @@
     <p id="detail-public-meta" class="muted" hidden></p>
     <h3>Full prompt</h3>
     <pre tabindex="0" id="detail-content" aria-label="Full prompt"></pre>
-    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><button class="button secondary" type="button" id="submit-copy" hidden>Submit a public copy</button><button class="button secondary" type="button" id="share-shot" hidden>Copy public link</button><button class="button secondary danger" type="button" id="withdraw-shot" hidden>Withdraw submission</button><span id="copy-status" role="status"></span></div>
+    <div class="dialog-actions"><button class="button primary" id="copy">Copy prompt</button><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><button class="button secondary" type="button" id="submit-copy" hidden>Submit a public copy</button><button class="button secondary" type="button" id="share-shot" hidden>Copy public link</button><button class="button secondary danger" type="button" id="withdraw-shot" hidden>Withdraw submission</button><button class="button secondary danger" type="button" id="delete-submission" hidden>Permanently delete submission</button><button class="button secondary" type="button" id="report-shot" hidden>Report Shot</button><span id="copy-status" role="status"></span></div>
+    <form method="post" action="about:blank" id="report-form" class="report-form" hidden>
+      <label>Reason for report<select name="reason" required><option value="">Select a reason</option><option value="privacy">Personal or confidential information</option><option value="spam">Spam or deceptive content</option><option value="harmful">Harmful content</option><option value="other">Other</option></select></label>
+      <p class="privacy-note">Use a category only. Do not include private information in your report.</p>
+      <div class="dialog-actions"><button class="button primary" type="submit">Send report</button><button class="button secondary" type="button" id="cancel-report">Cancel</button></div>
+    </form>
   </div>
 </dialog>
 <dialog id="publish" aria-labelledby="publish-title">
@@ -79,7 +86,7 @@
     <button class="close" type="button" data-close aria-label="Close Shot editor">×</button>
     <h2 id="publish-title">New private Shot</h2>
     <p class="muted">Save to My Shots, only in this browser. Nothing is published.</p>
-    <form id="publish-form">
+    <form method="post" action="about:blank" id="publish-form">
       <label>Title<input name="title" required maxlength="100" placeholder="Give your prompt a name"></label>
       <label>Description<textarea name="description" required maxlength="400" rows="2" placeholder="Explain what the Shot is for."></textarea></label>
       <label>Category<input name="category" required maxlength="40" list="categories" placeholder="e.g. Product building"><datalist id="categories"></datalist></label>
@@ -94,16 +101,19 @@
     <button class="close" type="button" data-close aria-label="Close account">×</button>
     <h2 id="account-title">Community account</h2>
     <p class="muted">Use a public alias instead of your real name or email. Your private library stays in this browser, separate from your account.</p>
+    <p class="privacy-note" id="account-maintenance" role="status">Registration and new contributions are currently paused. You can still manage your existing account.</p>
     <div id="account-signed-in" hidden>
       <p id="account-identity"></p>
-      <form id="alias-form">
+      <form method="post" action="about:blank" id="alias-form">
         <label>Public display name<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off"></label>
         <button class="button secondary" type="submit">Save public alias</button>
       </form>
       <button class="button secondary" id="account-mine" type="button">My submissions</button>
-      <button class="button secondary" id="logout-button" type="button">Sign out</button>
+      <div class="dialog-actions account-management"><button class="button secondary" id="logout-button" type="button">Sign out</button><button class="button secondary" id="logout-all-button" type="button">Sign out everywhere</button></div>
+      <section class="account-deletion"><h3>Delete account and community data</h3><p class="privacy-note">Permanently removes your One Shot account, submissions and associated active database records. Any copies other people saved cannot be recalled. Your browser-local private Shots remain on this device. Google or GitHub sign-in identity remains with the provider and Supabase; this is not a deletion request to those services. Prior backups may persist until their retention periods expire.</p><button class="button secondary danger" id="delete-account-button" type="button">Permanently delete One Shot account</button></section>
     </div>
     <div id="account-signed-out">
+      <div id="auth-challenge" hidden><p class="privacy-note">Complete the Cloudflare security check before signing in or registering. This helps prevent automated abuse.</p><div id="turnstile-widget" aria-label="Security check"></div><p id="turnstile-status" class="community-status" role="status"></p></div>
       <div id="social-login" hidden>
         <h3>Sign in or create an account</h3>
         <p class="muted">Your provider verifies your identity. Your email address and profile are never displayed publicly by One Shot.</p>
@@ -112,12 +122,12 @@
           <button class="button secondary" id="github-login" type="button" hidden>Continue with GitHub</button>
         </div>
       </div>
-      <form id="create-account-form">
+      <form method="post" action="about:blank" id="create-account-form" hidden>
         <h3>Create an account</h3>
         <label>Public alias<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off" placeholder="Choose a public pseudonym" title="3 to 30 letters, numbers, underscores or hyphens; start with a letter or number."></label>
         <button class="button primary" type="submit">Create account</button>
       </form>
-      <form id="login-form">
+      <form method="post" action="about:blank" id="login-form" hidden>
         <h3>Existing recovery-code account</h3>
         <label>Recovery code<input name="recoveryCode" type="password" required maxlength="256" autocomplete="off" spellcheck="false"></label>
         <button class="button secondary" type="submit">Sign in</button>
@@ -138,14 +148,14 @@
     <div class="eyebrow">Community · public submission</div>
     <h2 id="submission-title">Submit a Shot</h2>
     <p class="privacy-note">Your private library is never uploaded automatically. Only this separate draft will be sent when you request a review or explicitly submit it. Remove names, passwords, API keys and any confidential information first.</p>
-    <form id="submission-form">
+    <form method="post" action="about:blank" id="submission-form">
       <label>Title<input name="title" required maxlength="100" placeholder="Give your prompt a name"></label>
       <label>Description<textarea name="description" required maxlength="400" rows="2" placeholder="What is this useful for?"></textarea></label>
       <label>Category<input name="category" required maxlength="40" list="categories" placeholder="e.g. Product building"></label>
       <label>Prompt content<textarea name="content" required maxlength="12000" rows="7" placeholder="Paste the full prompt."></textarea></label>
       <div class="review-box">
         <h3>AI prompt judge (optional)</h3>
-        <p class="muted">Get an AI quality assessment and proposed improvements. You decide what to keep. A model score is guidance, not a guarantee.</p>
+        <p class="muted">Get an AI quality assessment and proposed improvements. You decide what to keep. The automated privacy scan may miss confidential or personal information; check the entire draft yourself. A model score is guidance, not a guarantee.</p>
         <label class="check-label"><input type="checkbox" id="review-consent"> I consent to sending this draft to One Shot's AI review service.</label>
         <button class="button secondary" type="button" id="request-review">Review and improve</button>
         <p class="community-status" id="review-status" role="status"></p>

@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+const build = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
+
+test('every native form uses an explicit non-network POST destination and CSP blocks native submissions', () => {
+  const forms = [...html.matchAll(/<form\b[^>]*>/g)].map(match => match[0]);
+  assert.ok(forms.length >= 7);
+  for (const form of forms) {
+    assert.match(form, /\bmethod="post"/, form);
+    assert.match(form, /\baction="about:blank"/, form);
+  }
+  assert.ok(html.includes('http-equiv="Content-Security-Policy" content="form-action \'none\'"'));
+  assert.ok(build.includes("form-action 'none'"));
+});
+
+test('registration and community contribution controls are fail-closed before configuration loads', () => {
+  assert.match(html, /<form[^>]+id="create-account-form"[^>]+hidden/);
+  assert.match(html, /<form[^>]+id="login-form"[^>]+hidden/);
+  assert.match(html, /<button[^>]+id="submit-public"[^>]+disabled/);
+  assert.match(html, /<div[^>]+id="social-login"[^>]+hidden/);
+  assert.match(app, /let communityEnabled = false/);
+  assert.match(app, /let turnstileSiteKey = null/);
+  assert.match(app, /if \(!communityEnabled\).*return/);
+});
+
+test('Turnstile is scoped to the verified Cloudflare widget source and tokens are carried in POST bodies', () => {
+  assert.match(app, /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
+  assert.match(app, /action: 'oneshot_auth'/);
+  assert.match(app, /data:\{turnstileToken:token\}/);
+  assert.match(app, /turnstileToken: token/);
+  assert.ok(build.includes("script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com"));
+  assert.doesNotMatch(html, /<script[^>]+challenges\.cloudflare\.com/);
+});
+
+test('all statically selected ID controls exist once in HTML', () => {
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const match of app.matchAll(/querySelector\('#([^']+)'\)/g)) {
+    assert.ok(ids.includes(match[1]), match[1]);
+  }
+});
