@@ -1,10 +1,13 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt} from './workspace.js';
+import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
   const byId=id=>document.getElementById(id);
   const dialog=byId('workspace-dialog'), tabs=byId('workspace-tabs'), list=byId('workspace-list'), editor=byId('workspace-editor'), importPanel=byId('workspace-import-panel');
   const notice=byId('workspace-status'), editorNotice=byId('workspace-editor-status'), importNotice=byId('workspace-import-status'), importText=byId('workspace-import-text');
   const filter=byId('workspace-filter'), statusFilter=byId('workspace-status-filter'), compare=byId('workspace-compare');
+  const followup=byId('workspace-followup-panel'),followupActions=byId('workspace-followup-actions'),followupText=byId('workspace-followup-text'),followupStatus=byId('workspace-followup-status');
+  function clearFollowup(){followup.hidden=true;followupText.value='';followupStatus.textContent='';}
   let kind='jobs', editing=null, pending=null, checked=new Set();
   const params=()=>workspaceConfig(kind);
   function element(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
@@ -46,7 +49,7 @@ export function initWorkspace({runWorkflow}) {
     catch(error){showError(notice,error);}
   }
   function renderComparison(records){
-    const selected=records.filter(r=>checked.has(r.id));compare.hidden=selected.length<2;compare.replaceChildren();
+    const selected=records.filter(r=>checked.has(r.id));clearFollowup();followupActions.hidden=!selected.length;byId('workspace-selected-count').textContent=selected.length+' selected';compare.hidden=selected.length<2;compare.replaceChildren();
     if(compare.hidden)return;
     compare.append(element('h3','Compare selected entries'));
     const table=element('table',undefined,'workspace-comparison-table'), head=element('thead'), header=element('tr');header.append(element('th','Detail'));
@@ -58,13 +61,13 @@ export function initWorkspace({runWorkflow}) {
   }
   function render(){
     list.replaceChildren();let records;
-    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;return;}
+    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;followupActions.hidden=true;clearFollowup();return;}
     checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
     const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
     const visible=records.filter(r=>(!status||r.status===status)&&(!query||[r.title,r.source,r.location,r.notes,r.reference,r.cost].some(value=>value.toLowerCase().includes(query))))
       .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
     byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
-    if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the JSON results from your AI.','muted'));
+    if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
       const card=element('article',undefined,'workspace-record');
       const top=element('div',undefined,'workspace-record-top');top.append(element('h3',record.title),element('span',record.status,'workspace-state'));card.append(top);
@@ -75,9 +78,9 @@ export function initWorkspace({runWorkflow}) {
       const actions=element('div',undefined,'workspace-record-actions');
       if(record.url){const link=element('a','Open source','text-button');link.href=record.url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}
       actions.append(button('Edit',()=>startEdit(record)),button('Remove',()=>remove(record)));
-      const label=element('label',undefined,'workspace-select');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=checked.has(record.id);checkbox.setAttribute('aria-label','Compare '+record.title);label.append(checkbox,document.createTextNode('Compare'));
+      const label=element('label',undefined,'workspace-select');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=checked.has(record.id);checkbox.setAttribute('aria-label','Select '+record.title);label.append(checkbox,document.createTextNode('Select'));
       checkbox.addEventListener('change',()=>{
-        if(checkbox.checked&&checked.size>=4){checkbox.checked=false;notice.textContent='Compare up to four entries.';return;}
+        if(checkbox.checked&&checked.size>=4){checkbox.checked=false;notice.textContent='Select up to four entries.';return;}
         if(checkbox.checked)checked.add(record.id);else checked.delete(record.id);renderComparison(records);
       });actions.append(label);card.append(actions);list.append(card);
     }
@@ -119,6 +122,18 @@ export function initWorkspace({runWorkflow}) {
       clearImport();render();notice.textContent=newRecords.length+' entries saved. '+plan.duplicates.length+' possible duplicates skipped; imported entries are marked Saved.';byId('workspace-import').focus();
     }catch(error){showError(importNotice,error);}
   });
+  byId('workspace-followup-start').addEventListener('click',()=>{
+    try{
+      followupText.value=workspaceFollowupPrompt(kind,load().filter(r=>r.kind===kind&&checked.has(r.id)));
+      const assistant=assistantFor(byId('assistant-select').value),link=byId('workspace-followup-open');
+      link.href=assistant.href;link.textContent='Open '+assistant.name;followup.hidden=false;followupStatus.textContent='';followupText.focus();
+    }catch(error){showError(notice,error);}
+  });
+  byId('workspace-followup-copy').addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(followupText.value);followupStatus.textContent='Copied. Open your AI and paste the prompt.';}
+    catch{followupText.focus();followupText.select();followupStatus.textContent='Copy the selected text manually.';}
+  });
+  byId('workspace-followup-close').addEventListener('click',()=>{clearFollowup();byId('workspace-followup-start').focus();});
   filter.addEventListener('input',render);statusFilter.addEventListener('change',render);
   byId('workspace-export').addEventListener('click',()=>{
     try{const blob=new Blob([backupWorkspace(load())],{type:'application/json'});const url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download='one-shot-workspace-backup.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notice.textContent='Private backup downloaded. Store it safely.';}catch(error){showError(notice,error);}
@@ -133,7 +148,7 @@ export function initWorkspace({runWorkflow}) {
   byId('workspace-run').addEventListener('click',()=>{if(!confirmDiscard())return;const id=params().shot;clearEditor();clearImport();dialog.close();runWorkflow(id);});
   byId('workspace-close').addEventListener('click',()=>{if(confirmDiscard())dialog.close();});
   dialog.addEventListener('cancel',event=>{if(!confirmDiscard())event.preventDefault();});
-  dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();list.replaceChildren();compare.replaceChildren();notice.textContent='';});
+  dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();clearFollowup();followupActions.hidden=true;list.replaceChildren();compare.replaceChildren();notice.textContent='';});
   window.addEventListener('storage',event=>{if(dialog.open&&(event.key===workspaceKey||event.key===null))render();});
   return {open(next=kind){setKind(next);if(!dialog.open)dialog.showModal();}};
 }

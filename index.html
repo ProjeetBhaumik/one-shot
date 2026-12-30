@@ -130,13 +130,21 @@
     </form>
     <section id="workspace-import-panel" hidden>
       <h3>Import structured AI results</h3>
-      <p class="muted">Run a workflow with importable results enabled, then paste the JSON array the AI provides. Review it before saving. Imported entries are marked Saved, never Applied or Purchased.</p>
-      <label>JSON results<textarea id="workspace-import-text" maxlength="200000" rows="5" spellcheck="false" placeholder="Paste the JSON array here"></textarea></label>
+      <p class="muted">Run a workflow with importable results enabled, then paste the full AI response or its JSON results array. Review it before saving. Imported entries are marked Saved, never Applied or Purchased.</p>
+      <label>AI response or JSON results<textarea id="workspace-import-text" maxlength="200000" rows="5" spellcheck="false" placeholder="Paste the full response or JSON array here"></textarea></label>
       <div class="dialog-actions"><button type="button" class="button secondary" id="workspace-preview">Preview import</button><button type="button" class="button primary" id="workspace-import-confirm" disabled>Save entries</button><button type="button" class="text-button" id="workspace-import-cancel">Cancel</button></div>
       <p id="workspace-import-status" role="status"></p><ul id="workspace-import-preview" class="workspace-import-preview"></ul>
     </section>
     <div class="workspace-filters"><label>Filter entries<input id="workspace-filter" type="search" placeholder="Search saved entries"></label><label>Status<select id="workspace-status-filter"></select></label></div>
     <div id="workspace-list" class="workspace-list"></div>
+    <div id="workspace-followup-actions" class="dialog-actions" hidden><span id="workspace-selected-count"></span><button type="button" class="button primary" id="workspace-followup-start">Prepare follow-up</button></div>
+    <section id="workspace-followup-panel" hidden>
+      <h3>Follow up on selected entries</h3>
+      <p class="muted">Review the prompt before copying. It includes selected item details and status, plus previous totals for shopping and holidays. Private notes and source URLs are not included automatically.</p>
+      <label>Follow-up prompt<textarea id="workspace-followup-text" rows="8" readonly spellcheck="false"></textarea></label>
+      <div class="dialog-actions"><button type="button" class="button primary" id="workspace-followup-copy">Copy follow-up prompt</button><a id="workspace-followup-open" class="button secondary" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a><button type="button" class="text-button" id="workspace-followup-close">Close</button></div>
+      <p id="workspace-followup-status" role="status"></p>
+    </section>
     <section id="workspace-compare" hidden></section>
     <div class="dialog-actions workspace-backups"><button type="button" id="workspace-export" class="text-button">Export workspace backup</button><button type="button" id="workspace-restore" class="text-button">Restore backup</button><input type="file" id="workspace-backup-file" accept="application/json,.json" hidden></div>
   </div>

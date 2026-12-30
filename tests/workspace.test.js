@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,safeRecordUrl,maxRecords} from '../workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,safeRecordUrl,maxRecords} from '../workspace.js';
 import {chatLaunch} from '../shot-workflows.js';
 const now='2026-01-01T00:00:00.000Z';
 const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
@@ -54,4 +54,26 @@ test('workspace UI uses existing HTML controls and no network or HTML injection 
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   for(const m of ui.matchAll(/byId\('([^']+)'\)/g))assert.ok(html.includes('id="'+m[1]+'"'),m[1]);
   assert.doesNotMatch(ui,/\bfetch\(|XMLHttpRequest|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|sendBeacon/);
+});
+
+test('full responses import a single JSON result block, never ambiguous or invalid blocks',()=>{
+  const text='Here are the findings.\r\n\r\n```json\r\n[{"title":"Role","source":"Company"}]\r\n```\r\nCheck the source.';
+  assert.equal(parseAIRecords('jobs',text)[0].title,'Role');
+  assert.deepEqual(parseAIRecords('jobs','No matches.\n```\n[]\n```'),[]);
+  assert.throws(()=>parseAIRecords('jobs','```json\n[]\n```\n```json\n[]\n```'),/exactly one/);
+  assert.throws(()=>parseAIRecords('jobs','```json\n[broken]\n```'),/invalid/);
+  assert.throws(()=>parseAIRecords('jobs','Look here: []'),/exactly one/);
+});
+test('follow-up prompts contain only selected safe context and never launch private data via URLs',()=>{
+  for(const kind of workspaceKinds){
+    const entry=makeRecord(kind,{title:'Selected item',source:'Example',notes:'CONFIDENTIAL_NOTES',url:'https://example.com/private',cost:'OLD_TOTAL'},'entry',now);
+    const prompt=workspaceFollowupPrompt(kind,[entry]);
+    assert.match(prompt,/Selected item/);
+    assert.doesNotMatch(prompt,/CONFIDENTIAL_NOTES|example\.com\/private/);
+    assert.equal(prompt.includes('OLD_TOTAL'),kind==='shopping'||kind==='travel');
+    assert.equal(chatLaunch(prompt,'public').href,'https://chatgpt.com/');
+  }
+  assert.throws(()=>workspaceFollowupPrompt('jobs',[]),/Select/);
+  assert.throws(()=>workspaceFollowupPrompt('cv',[job('one')]),/Select/);
+  assert.throws(()=>workspaceFollowupPrompt('jobs',Array(5).fill(job('one'))),/Select/);
 });
