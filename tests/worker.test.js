@@ -125,8 +125,8 @@ test('deletion and reports enforce ownership; deletion removes related live data
 test('retention deletes expired pending and withdrawn content',async()=>{
   const f=fixture();const a=await f.account('sample_a');
   const first=await (await f.call('/api/shots','POST',prompt,a)).json();
-  const second=await (await f.call('/api/shots','POST',prompt,a)).json();
-  const third=await (await f.call('/api/shots','POST',prompt,a)).json();
+  const second=await (await f.call('/api/shots','POST',{...prompt,content:'Compare hotels.'},a)).json();
+  const third=await (await f.call('/api/shots','POST',{...prompt,content:'Compare flights.'},a)).json();
   f.sql.prepare("UPDATE shots SET created_at='2000-01-01' WHERE id=?").run(first.shot.id);
   await f.call('/api/shots/'+second.shot.id+'/withdraw','POST',undefined,a);
   f.sql.prepare("UPDATE withdrawals SET withdrawn_at='2000-01-01'").run();
@@ -281,4 +281,18 @@ test('submissions and AI reviews are independently fail-closed without disabling
   assert.equal((await f.call('/api/shots','POST',prompt,a)).status,503);
   assert.equal((await f.call('/api/review','POST',prompt,a)).status,503);
   assert.equal(f.calls(),0);
+});
+
+test('community exact-duplicate check protects unpublished drafts from cross-account discovery',async()=>{
+  const f=fixture(),a=await f.account('sample_a'),b=await f.account('sample_b'),c=await f.account('sample_c');
+  const first=await f.call('/api/shots','POST',prompt,a);
+  assert.equal(first.status,201);
+  const {shot}=await first.json();
+  assert.equal((await f.call('/api/shots','POST',{...prompt,title:'Changed title'},a)).status,409);
+  // Another account cannot learn that the same content is pending.
+  assert.equal((await f.call('/api/shots','POST',prompt,b)).status,201);
+  f.sql.prepare("UPDATE shots SET status='published' WHERE id=?").run(shot.id);
+  assert.equal((await f.call('/api/shots','POST',prompt,c)).status,409);
+  const {starterShots}=await import('../starter-shots.js');
+  assert.equal((await f.call('/api/shots','POST',{...starterShots[0],consent:true},c)).status,409);
 });

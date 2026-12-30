@@ -270,6 +270,12 @@ async function api(request, env, url) {
       return json(result);
     }
     if (!await limit(db,'submit:'+account.id,5)||!await limit(db,'submit:global',50)) return error('Daily submission limit reached.',429);
+    // Only the public catalogue and this account's own pending submissions may
+    // influence duplicate feedback. Other accounts' drafts must remain private.
+    const exactDuplicate = BUILT_INS.some(shot=>shot.content.trim()===submission.content) ||
+      await db.prepare("SELECT 1 FROM shots WHERE content=? AND (status='published' OR (author_id=? AND status='pending')) LIMIT 1")
+        .bind(submission.content,account.id).first();
+    if (exactDuplicate) return error('This exact prompt already exists in the public library or your pending submissions. Make a meaningfully different contribution.',409);
     const reviewed=await db.prepare('SELECT 1 FROM reviewed_versions WHERE account_id=? AND digest=? AND day>=?')
       .bind(account.id,await fingerprint(submission),daysAgo(7)).first();
     const id=crypto.randomUUID(), createdAt=new Date().toISOString();
