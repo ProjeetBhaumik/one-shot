@@ -429,6 +429,8 @@ async function api(path, {method = 'GET', data} = {}) {
     if (response.status === 400 && Array.isArray(result.warnings) && result.warnings.length) {
       message = 'Possible sensitive information detected. Replace contact details, keys, credentials and personal identifiers with generic placeholders.';
     }
+    if (path === '/api/alias' && response.status === 400) message = 'Choose a username with 3–30 letters, numbers, underscores or hyphens. Avoid personal identifiers and official names.';
+    if (path === '/api/alias' && response.status === 409) message = 'That username is unavailable. Choose another.';
     if (path === '/api/review' && response.status === 429) message = 'The free AI review limit has been reached. Try again later or edit manually.';
     if (path === '/api/review' && response.status === 503) message = 'AI review is temporarily unavailable. You can still edit manually.';
     if (response.status === 403 && /^\/api\/auth\/(google|github)$/.test(path)) {
@@ -592,6 +594,7 @@ reportForm.addEventListener('submit', async event => {
 const accountButton = document.querySelector('#account-button');
 const accountStatus = document.querySelector('#account-status');
 const aliasForm = document.querySelector('#alias-form');
+const aliasStatus = document.querySelector('#alias-status');
 const socialLogin = document.querySelector('#social-login');
 let availableProviders = [];
 let emailAuthEnabled = false;
@@ -804,16 +807,29 @@ for (const provider of ['google','github']) {
     finally { resetAuthChallenge(); accountControls(false); }
   });
 }
+aliasForm.elements.alias.addEventListener('input', () => { aliasStatus.textContent = ''; });
+aliasForm.elements.alias.addEventListener('invalid', () => {
+  aliasStatus.textContent = 'Enter 3–30 letters, numbers, underscores or hyphens, starting with a letter or number.';
+});
 aliasForm.addEventListener('submit', async event => {
   event.preventDefault();
   if(accountBusy || !account) return;
+  const data = Object.fromEntries(new FormData(aliasForm));
+  const expected = data.alias.trim();
+  const accountId = account.id;
+  ++accountRequest;
   accountControls(true);
+  aliasForm.elements.alias.disabled = true;
+  aliasStatus.textContent = 'Saving username…';
+  accountStatus.textContent = '';
   try {
-    const result=await api('/api/alias',{method:'POST',data:Object.fromEntries(new FormData(aliasForm))});
+    const result=await api('/api/alias',{method:'POST',data});
+    if (result.account?.id !== accountId || result.account.alias !== expected)
+      throw new Error('Username save could not be confirmed. Reopen your account and check the saved username.');
     updateAccount(result.account);
-    accountStatus.textContent='Username saved for future submissions.';
-  } catch(error) { accountStatus.textContent=error.message; }
-  finally {accountControls(false);}
+    aliasStatus.textContent = 'Username saved. You can now publish Shots under this name.';
+  } catch(error) { aliasStatus.textContent=error.message; }
+  finally { aliasForm.elements.alias.disabled = false; accountControls(false); }
 });
 let accountBusy = false;
 function updateAccount(next) {
@@ -849,6 +865,7 @@ function openAccount(message = '') {
 accountButton.addEventListener('click', () => openAccount());
 accountDialog.addEventListener('close', () => {
   clearAuthWidget();
+  aliasStatus.textContent = '';
   emailAuthForm.reset(); setEmailMode('login');
   accountStatus.textContent = '';
 });

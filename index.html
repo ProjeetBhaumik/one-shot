@@ -121,8 +121,10 @@
     <div id="account-signed-in" hidden>
       <p id="account-identity"></p>
       <form method="post" action="about:blank" id="alias-form">
-        <label>Username<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off"></label>
+        <label>Username<input name="alias" required minlength="3" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,29}" autocomplete="off" aria-describedby="alias-hint alias-status"></label>
+        <p id="alias-hint" class="muted">3–30 letters, numbers, underscores or hyphens. Start with a letter or number. This name appears on public posts.</p>
         <button class="button secondary" type="submit">Save username</button>
+        <p id="alias-status" class="community-status" role="status" aria-live="polite"></p>
       </form>
       <button class="button secondary" id="account-mine" type="button">My submissions</button>
       <div class="dialog-actions account-management"><button class="button secondary" id="logout-button" type="button">Sign out</button><button class="button secondary" id="logout-all-button" type="button">Sign out everywhere</button></div>

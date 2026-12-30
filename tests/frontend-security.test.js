@@ -52,3 +52,11 @@ test('email forms stay hidden until server opt-in; password and code controls us
   assert.match(app, /emailAuthEnabled = result.emailAuthEnabled === true/);
   assert.match(app, /emailAuthForm\.elements\.password\.value = ''/);
 });
+
+test('username save feedback is next to the form and success requires matching server account', () => {
+  assert.match(html, /Save username<\/button>\s*<p id="alias-status"[^>]*role="status"/);
+  assert.match(app, /aliasStatus\.textContent = 'Saving username/);
+  assert.match(app, /result\.account\?\.id !== accountId \|\| result\.account\.alias !== expected/);
+  assert.match(app, /aliasStatus\.textContent = 'Username saved/);
+  assert.match(app, /aliasStatus\.textContent=error\.message/);
+});
