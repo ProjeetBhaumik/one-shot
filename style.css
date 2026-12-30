@@ -329,3 +329,19 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .version-item { border-top:1px solid var(--line);padding:12px 0; }
 .version-item p { margin:8px 0;overflow-wrap:anywhere; }
 .version-item pre { white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:13px/1.5 var(--mono); }
+
+/* Compact welcome guide and local workflow setup controls. */
+#welcome-dialog { width:min(570px,calc(100% - 28px)); }
+.welcome-steps { margin:16px 0 20px; padding-left:25px; }
+.welcome-steps li { padding:12px 0 12px 5px; border-top:1px solid var(--line); }
+.welcome-steps li::marker { font:700 14px var(--mono); }
+.welcome-steps strong { display:block; margin-bottom:3px; }
+.welcome-steps span { display:block; color:var(--muted); font-size:14px; }
+#setup-controls { margin:0 0 15px; padding:11px 0; border-bottom:1px solid var(--line); }
+#setup-hint { margin:7px 0 0; }
+#setup-status { margin:6px 0 0; font:13px/1.5 var(--mono); }
+#setup-status:empty { display:none; }
+.workflow-checklist { border:1px solid var(--line); padding:12px; margin:12px 0; background:var(--field); }
+.workflow-checklist summary { cursor:pointer; font:700 13px/1.4 var(--mono); }
+.workflow-checklist ul { padding-left:20px; margin:10px 0; font-size:14px; }
+.workflow-checklist .privacy-note { margin:0; }

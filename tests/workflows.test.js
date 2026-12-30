@@ -51,3 +51,24 @@ test('finance taxonomy recognises alternative task language without publishing s
     assert.equal(rankShots(q,[...starterShots,...fixtures])[0]?.shot.id,id,q);
   }
 });
+
+test('flagship local setups are explicitly saved, retained independently, bounded and deletable',async()=>{
+  const {flagshipIds,setupKey,saveWorkflowSetup,readWorkflowSetup,workflowChecklist}=await import('../shot-workflows.js');
+  const map=new Map();const storage={getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value)};
+  const [job,shopping,holiday]=flagshipIds;
+  assert.ok(flagshipIds.every(id=>workflowChecklist(id).length===3));
+  assert.equal(readWorkflowSetup(storage,job),null);
+  assert.equal(saveWorkflowSetup(storage,job,['synthetic role','synthetic location']),true);
+  assert.equal(saveWorkflowSetup(storage,holiday,['synthetic destination','x'.repeat(3000)]),true);
+  assert.deepEqual(readWorkflowSetup(storage,job),['synthetic role','synthetic location','','','']);
+  assert.equal(readWorkflowSetup(storage,holiday)[1].length,2000);
+  assert.equal(saveWorkflowSetup(storage,'__proto__',['bad']),false);
+  assert.equal(saveWorkflowSetup(storage,shopping,['','',42,'']),true);
+  assert.equal(readWorkflowSetup(storage,shopping),null);
+  const personalized=personalizePrompt('Original',workflowFields(job),readWorkflowSetup(storage,job));
+  assert.equal(chatLaunch(personalized,'Original').copy,true);
+  assert.equal(saveWorkflowSetup(storage,job,[]),true);
+  assert.equal(readWorkflowSetup(storage,job),null);
+  assert.ok(readWorkflowSetup(storage,holiday));
+  map.set(setupKey,'broken');assert.equal(saveWorkflowSetup(storage,shopping,['test']),false);assert.equal(map.get(setupKey),'broken');
+});

@@ -44,7 +44,7 @@
     <div class="library-heading"><h2 id="library-title" tabindex="-1">Explore categories</h2><p id="count" role="status"></p></div>
     <div id="category-grid" class="category-grid" hidden></div>
     <div id="personal-activity" class="personal-activity" hidden>
-      <section id="favorites-section" hidden><h3>Favourites</h3><div id="favorite-list" class="activity-list"></div></section>
+      <section id="saved-workflows-section" hidden><h3>Saved workflow setups</h3><div id="saved-workflow-list" class="activity-list"></div></section><section id="favorites-section" hidden><h3>Favourites</h3><div id="favorite-list" class="activity-list"></div></section>
       <section id="recent-section" hidden><div class="activity-heading"><h3>Recently used</h3><button class="text-button" id="clear-recent" type="button">Clear history</button></div><div id="recent-list" class="activity-list"></div><p id="activity-status" role="status"></p></section>
     </div>
     <div id="private-tools" hidden>
@@ -70,13 +70,27 @@
     <div class="shots" id="shots"></div>
   </section>
 </main>
-<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser. <button class="text-button" type="button" id="privacy-button">Privacy &amp; data</button></p></footer>
+<footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser. <button class="text-button" type="button" id="welcome-button">How it works</button> · <button class="text-button" type="button" id="privacy-button">Privacy &amp; data</button></p></footer>
+<dialog id="welcome-dialog" aria-labelledby="welcome-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" data-close aria-label="Close welcome guide">×</button>
+    <h2 id="welcome-title">Make AI work for you.</h2>
+    <p class="muted">One Shot turns everyday tasks into guided AI workflows. No account needed.</p>
+    <ol class="welcome-steps">
+      <li><strong>Choose your task</strong><span>Search or browse categories, from finding a job to planning a holiday.</span></li>
+      <li><strong>Make it yours</strong><span>Add your budget, preferences and requirements. Review the prepared prompt.</span></li>
+      <li><strong>Run it in your AI</strong><span>Choose ChatGPT, Claude or Gemini. Copy and open, then paste if needed. Check the results before acting.</span></li>
+    </ol>
+    <p class="privacy-note">Save your own Shots and selected workflow setups for next time, only in this browser.</p>
+    <div class="dialog-actions"><button class="button primary" type="button" id="welcome-start" autofocus>Start exploring</button><button class="text-button" type="button" data-close>Skip</button></div>
+  </div>
+</dialog>
 <dialog id="privacy-dialog" aria-labelledby="privacy-title">
   <div class="dialog-inner">
     <button class="close" type="button" data-close aria-label="Close privacy information">×</button>
     <h2 id="privacy-title">Privacy &amp; data</h2>
     <h3>Your private Shots</h3>
-    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites, recent curated Shot IDs, your selected AI assistant and up to five previous saved versions of each private Shot are stored locally. Previous versions may include information removed from the current prompt; clear version history or delete the Shot to remove these local copies. Backups include previous versions. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
+    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites, recent curated Shot IDs, your selected AI assistant and up to five previous saved versions of each private Shot are stored locally. Saved workflow setups store the details you explicitly save in this browser, separately from private Shot backups. Remove a setup from its workflow. Avoid sensitive information. Previous versions may include information removed from the current prompt; clear version history or delete the Shot to remove these local copies. Backups include previous versions. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
     <h3>Accounts and public submissions</h3>
     <p>Supabase and your chosen sign-in provider handle authentication. One Shot stores a derived account identifier, public username and local session records, not your provider password, email or access tokens. Your username and approved submissions are public; pending submissions are visible to you and authorised operators. Withdraw or delete your own submissions in My submissions.</p>
     <h3>AI review</h3>
@@ -98,6 +112,11 @@
       <h3>Personalise your Shot</h3>
       <p class="muted">Optional. Your answers stay in this browser until you choose to copy or open the prompt.</p>
       <div id="personalize-fields" class="personalize-fields"></div>
+      <div id="setup-controls" hidden>
+        <div class="dialog-actions"><button class="button secondary" type="button" id="save-setup">Save setup for next time</button><button class="text-button" type="button" id="forget-setup" hidden>Remove saved setup</button></div>
+        <p class="privacy-note" id="setup-hint">Optional local storage. Avoid sensitive information. Review saved details before reusing.</p>
+        <p id="setup-status" role="status"></p>
+      </div>
       <div class="dialog-actions"><button class="button secondary" id="apply-details" type="button">Apply details</button><button class="button secondary" id="reset-details" type="button">Reset details and prompt</button></div>
     </section>
     <label class="assistant-picker">Open with<select id="assistant-select"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
@@ -107,6 +126,7 @@
       <button class="button secondary" id="favorite-shot" type="button" aria-pressed="false" hidden>Save favourite</button>
     </div>
     <p id="launch-note" class="privacy-note" role="status"></p>
+    <details id="workflow-checklist" class="workflow-checklist" hidden><summary>Before you act on AI results</summary><ul id="workflow-checklist-items"></ul><p class="privacy-note">One Shot does not verify the AI’s answers itself.</p></details>
     <details id="prompt-preview"><summary>View or edit prompt</summary>
       <textarea rows="8" id="detail-content" aria-label="Prompt preview and editor" spellcheck="false"></textarea>
     </details>

@@ -6,18 +6,21 @@ const workflows = {
     field('Dates and travellers', 'e.g. flexible in June, 2 adults'),
     field('Total budget', 'e.g. £1,600 including flights and hotel'),
     field('Preferences and must-haves', 'e.g. beach, direct flights, quiet hotel', true),
+    field('Budget inclusions and travel constraints', 'e.g. total for the party, baggage and transfers included, no overnight connections', true),
   ],
   'shopping-research-agent': [
     field('What are you buying?', 'e.g. lightweight laptop for university'),
     field('Budget and delivery country', 'e.g. £700, UK'),
     field('Requirements and deal-breakers', 'e.g. 16 GB RAM, good battery life', true),
     field('Preferences', 'e.g. refurbished is acceptable'),
+    field('Delivery, returns and condition', 'e.g. by Friday, minimum 1-year warranty, new or certified refurbished', true),
   ],
   'job-search-agent': [
     field('Target roles and industries', 'e.g. junior product engineering'),
     field('Location and work preferences', 'e.g. London or remote'),
     field('Experience and availability', 'e.g. degree, internship, July start', true),
     field('Salary goals and exclusions', 'e.g. £45k+, no relocation', true),
+    field('Previous applications or roles to exclude (optional)', 'List company and role titles only, or provide a tracker directly in your AI assistant', true),
   ],
   'cv-review-ats-audit': [
     field('Target role and level', 'e.g. graduate software engineer'),
@@ -83,4 +86,45 @@ export function chatLaunch(content, trustedOriginal, provider = 'chatgpt') {
   } catch { /* Invalid Unicode falls back to clipboard. */ }
   return {href:url,copy:true};
 }
-export const featuredIds = ['holiday-finder','job-search-agent','cv-review-ats-audit','shopping-research-agent'];
+export const featuredIds = ['job-search-agent','shopping-research-agent','holiday-finder','cv-review-ats-audit'];
+
+// Flagship workflows have deliberately scoped local configurations; no account or server storage.
+const flagship = new Map([
+  ['job-search-agent', ['Verify each vacancy on a live employer page and check its apply link.', 'Check mandatory requirements, location, start date and salary evidence.', 'Check against previous applications and keep unverified leads separate.']],
+  ['shopping-research-agent', ['Check the exact variant, current stock and all-in price including delivery.', 'Compare with at least one credible alternative, not just advertised discounts.', 'Verify return policy, warranty and seller before buying.']],
+  ['holiday-finder', ['Check exact dates, travellers, room and flight availability.', 'Check total cost including baggage, transfers, taxes and other required fees.', 'Verify booking terms and entry requirements with current authoritative sources.']],
+]);
+export const flagshipIds = Object.freeze([...flagship.keys()]);
+export const setupKey = 'one-shot.workflow-setups.v1';
+export function workflowChecklist(id) { return [...(flagship.get(id) ?? [])]; }
+
+function validSetup(id, raw) {
+  if (!flagship.has(id) || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fields = workflowFields(id);
+  const values = fields.map(field => Object.hasOwn(raw,field.label) && typeof raw[field.label] === 'string' ? raw[field.label].slice(0,2000) : '');
+  return values.some(value => value.trim()) ? values : null;
+}
+export function readWorkflowSetup(storage, id) {
+  if (!flagship.has(id)) return null;
+  try {
+    const data = JSON.parse(storage.getItem(setupKey) ?? '{}');
+    return data && Object.hasOwn(data,id) ? validSetup(id,data[id]) : null;
+  } catch { return null; }
+}
+export function saveWorkflowSetup(storage, id, values) {
+  if (!flagship.has(id) || !Array.isArray(values)) return false;
+  try {
+    const existing = JSON.parse(storage.getItem(setupKey) ?? '{}');
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) return false;
+    // Preserve other valid setups and never allow arbitrary keys or prompt text.
+    const data = Object.fromEntries(flagshipIds.flatMap(key => {
+      const saved = Object.hasOwn(existing,key) ? validSetup(key,existing[key]) : null;
+      return saved ? [[key,Object.fromEntries(workflowFields(key).map((field,i)=>[field.label,saved[i]]))]] : [];
+    }));
+    if (values.some(value=>typeof value==='string'&&value.trim())) {
+      data[id] = Object.fromEntries(workflowFields(id).map((field,i)=>[field.label, typeof values[i] === 'string' ? values[i].trim().slice(0,2000) : '']));
+      if (!validSetup(id,data[id])) return false;
+    } else { delete data[id]; }
+    storage.setItem(setupKey,JSON.stringify(data)); return true;
+  } catch { return false; }
+}

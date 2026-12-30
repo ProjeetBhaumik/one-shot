@@ -2,7 +2,8 @@ import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
-import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds} from './shot-workflows.js';
+import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,readWorkflowSetup,saveWorkflowSetup} from './shot-workflows.js';
+import {shouldShowWelcome,rememberWelcome} from './onboarding.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
 
 const builtInShots = [firstShot, ...starterShots];
@@ -39,6 +40,18 @@ const communityMaintenance = document.querySelector('#community-maintenance');
 const publicMeta = document.querySelector('#detail-public-meta');
 const accountDialog = document.querySelector('#account-dialog');
 const privacyDialog = document.querySelector('#privacy-dialog');
+const welcomeDialog = document.querySelector('#welcome-dialog');
+const welcomeButton = document.querySelector('#welcome-button');
+let welcomeOpenedManually = false;
+welcomeButton.addEventListener('click',()=>{welcomeOpenedManually=true;welcomeDialog.showModal();});
+document.querySelector('#welcome-start').addEventListener('click',()=>welcomeDialog.close('start'));
+welcomeDialog.addEventListener('close',()=>{
+  try { rememberWelcome(localStorage); } catch { /* local storage unavailable */ }
+  if(welcomeDialog.returnValue==='start') { if(view!=='discover')setView('discover',false); search.focus(); }
+  else if(welcomeOpenedManually) welcomeButton.focus();
+  else discoverTab.focus();
+  welcomeDialog.returnValue='';welcomeOpenedManually=false;
+});
 document.querySelector('#privacy-button').addEventListener('click', () => privacyDialog.showModal());
 const submissionDialog = document.querySelector('#submission-dialog');
 const publicShotRecords = new WeakSet();
@@ -66,7 +79,7 @@ let focusReturn;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const searchPlaceholder = createSearchPlaceholder(search, () =>
   document.hidden || document.activeElement === search || reducedMotion.matches ||
-  detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open);
+  detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open);
 window.setInterval(() => searchPlaceholder.advance(), 5000);
 
 
@@ -288,8 +301,8 @@ function openShot(shot, trigger) {
   document.querySelector('#detail-description').textContent = shot.description;
   promptText.value = shot.content;
   document.querySelector('#prompt-preview').open = false;
-  setupPersonalization(shot);
   lastPersonalized='';
+  setupPersonalization(shot);
   updateLaunch();
   updateFavorite();
   const personal = isPrivateShot(shot);
@@ -328,6 +341,24 @@ assistantSelect.addEventListener('change',()=>{
 });
 const personalPanel = document.querySelector('#personalize-panel');
 const personalFields = document.querySelector('#personalize-fields');
+const setupControls = document.querySelector('#setup-controls');
+const setupStatus = document.querySelector('#setup-status');
+const forgetSetup = document.querySelector('#forget-setup');
+const setupChecklist = document.querySelector('#workflow-checklist');
+function localSetup(id){try{return readWorkflowSetup(localStorage,id);}catch{return null;}}
+function changeSetup(remove=false){
+  const id=currentShot?.id;
+  if(!builtInIds.has(id)||!flagshipIds.includes(id))return;
+  if(remove&&!window.confirm('Remove the saved setup from this browser? Your current answers stay in the form until you close it.'))return;
+  const values=remove?[]:activeInputs.map(input=>input.value);
+  if(!remove&&!values.some(value=>value.trim())){setupStatus.textContent='Enter at least one detail before saving.';return;}
+  let saved=false;try{saved=saveWorkflowSetup(localStorage,id,values);}catch{/* storage unavailable */}
+  if(!saved){setupStatus.textContent='Could not update the saved setup.';return;}
+  forgetSetup.hidden=remove;
+  setupStatus.textContent=remove?'Saved setup removed.':'Setup saved in this browser. Review it before your next run.';
+}
+document.querySelector('#save-setup').addEventListener('click',()=>changeSetup());
+forgetSetup.addEventListener('click',()=>changeSetup(true));
 let activeFields = [], activeInputs = [];
 const activityKeys = { favorites: 'one-shot.favorites.v1', recent: 'one-shot.recent.v1' };
 function activity(kind) {
@@ -358,7 +389,14 @@ function renderActivity() {
       button.addEventListener('click',()=>openShot(shot,button));return button;
     }));
   }
-  panel.hidden=activity('favorites').length===0&&activity('recent').length===0;
+  const saved=flagshipIds.filter(id=>localSetup(id)&&builtInIds.has(id));
+  document.querySelector('#saved-workflows-section').hidden=!saved.length;
+  document.querySelector('#saved-workflow-list').replaceChildren(...saved.map(id=>{
+    const shot=builtInShots.find(item=>item.id===id);
+    const button=document.createElement('button');button.type='button';button.className='activity-button';button.textContent=shot.title;
+    button.addEventListener('click',()=>openShot(shot,button));return button;
+  }));
+  panel.hidden=!saved.length&&activity('favorites').length===0&&activity('recent').length===0;
 }
 function updateFavorite(){
   favoriteButton.hidden=!currentShot||!builtInIds.has(currentShot.id);
@@ -382,11 +420,21 @@ function setupPersonalization(shot){
   activeFields=builtInIds.has(shot.id)?workflowFields(shot.id):[];
   activeInputs=[];personalFields.replaceChildren();
   personalPanel.hidden=!activeFields.length;
+  const flagship=builtInIds.has(shot.id)&&flagshipIds.includes(shot.id);
+  const saved=flagship?localSetup(shot.id):null;
+  setupControls.hidden=!flagship;forgetSetup.hidden=!saved;
+  setupStatus.textContent=saved?'Saved setup loaded. Check that your dates and requirements are still current.':'';
+  const checks=flagship?workflowChecklist(shot.id):[];
+  setupChecklist.hidden=!checks.length;setupChecklist.open=false;
+  document.querySelector('#workflow-checklist-items').replaceChildren(...checks.map(check=>{
+    const li=document.createElement('li');li.textContent=check;return li;
+  }));
   for(const field of activeFields){
     const label=document.createElement('label');label.textContent=field.label;
     const input=document.createElement(field.multiline?'textarea':'input');
     input.maxLength=2000;input.placeholder=field.hint;input.autocomplete='off';
     if(field.multiline)input.rows=2;
+    input.value=saved?.[activeInputs.length]??'';
     label.append(input);personalFields.append(label);activeInputs.push(input);
     input.addEventListener('input',()=>{
       if(promptText.value===currentShot.content||promptText.value===lastPersonalized){
@@ -394,6 +442,10 @@ function setupPersonalization(shot){
         promptText.value=lastPersonalized;updateLaunch();
       }else launchNote.textContent='Your prompt has manual edits. Apply details to update it, or keep your edited prompt.';
     });
+  }
+  if(saved){
+    lastPersonalized=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value));
+    promptText.value=lastPersonalized;
   }
 }
 function updateLaunch(){
@@ -586,7 +638,10 @@ detail.addEventListener('close', () => {
   historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
   lastPersonalized='';currentShot=null;
   renderActivity();
-  if (!publish.open && !submissionDialog.open && focusReturn?.isConnected) focusReturn.focus();
+  if (!publish.open && !submissionDialog.open) {
+    if(focusReturn?.isConnected) focusReturn.focus();
+    else (view==='private'?privateTab:view==='community'?communityTab:discoverTab).focus();
+  }
 });
 
 publish.addEventListener('close',()=>{
@@ -653,11 +708,11 @@ taskSearch.addEventListener('submit', event => {
 });
 window.addEventListener('storage', event => {
   if ((view === 'private' && event.key === storageKey) || event.key === null) render();
-  else if(Object.values(activityKeys).includes(event.key))renderActivity();
+  else if(event.key===setupKey||Object.values(activityKeys).includes(event.key))renderActivity();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
-      detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
+      detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
   event.preventDefault();
   search.focus();
 });
@@ -1428,6 +1483,7 @@ async function openDeepLink() {
 }
 
 render();
+try { if(shouldShowWelcome(localStorage,location.href)) welcomeDialog.showModal(); } catch { /* onboarding must never block the site */ }
 void refreshAccount();
 void openDeepLink();
 

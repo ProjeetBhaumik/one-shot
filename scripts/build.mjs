@@ -1,5 +1,5 @@
 import { mkdir, rm, copyFile, writeFile } from 'node:fs/promises';
-const files=['index.html','style.css','app.js','private-store.js','retrieval.js','seed.js','starter-shots.js','shot-workflows.js','categories.js'];
+const files=['index.html','style.css','app.js','private-store.js','retrieval.js','seed.js','starter-shots.js','shot-workflows.js','categories.js','onboarding.js'];
 const root=new URL('../',import.meta.url);
 const dist=new URL('dist/',root);
 await rm(dist,{recursive:true,force:true});
