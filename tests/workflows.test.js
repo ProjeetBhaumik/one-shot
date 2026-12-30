@@ -36,3 +36,9 @@ test('specific task searches suppress incidental mentions and support common eve
   assert.equal(rankShots('what should I cook with my leftovers',starterShots)[0]?.shot.id,'dinner-from-what-i-have');
   assert.equal(rankShots('writing a short story',starterShots)[0]?.shot.id,'make-a-scene-turn');
 });
+test('alternative assistants use official fixed destinations and never put prompt text in URLs',()=>{
+  for(const [provider,url] of [['claude','https://claude.ai/new'],['gemini','https://gemini.google.com/app'],['javascript:alert(1)','https://chatgpt.com/'],['__proto__','https://chatgpt.com/']]){
+    assert.deepEqual(chatLaunch('synthetic private context',undefined,provider),{href:url,copy:true});
+    assert.deepEqual(chatLaunch('public template','public template',provider),{href:url,copy:true});
+  }
+});

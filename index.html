@@ -45,7 +45,7 @@
     <div id="category-grid" class="category-grid" hidden></div>
     <div id="personal-activity" class="personal-activity" hidden>
       <section id="favorites-section" hidden><h3>Favourites</h3><div id="favorite-list" class="activity-list"></div></section>
-      <section id="recent-section" hidden><h3>Recently used</h3><div id="recent-list" class="activity-list"></div></section>
+      <section id="recent-section" hidden><div class="activity-heading"><h3>Recently used</h3><button class="text-button" id="clear-recent" type="button">Clear history</button></div><div id="recent-list" class="activity-list"></div><p id="activity-status" role="status"></p></section>
     </div>
     <div id="private-tools" hidden>
       <p class="privacy-note">Private to this browser. Your prompts are not uploaded or shared. They do not sync across devices and can be lost if you clear site data. They are not encrypted against other people with access to this browser.</p>
@@ -76,7 +76,7 @@
     <button class="close" type="button" data-close aria-label="Close privacy information">×</button>
     <h2 id="privacy-title">Privacy &amp; data</h2>
     <h3>Your private Shots</h3>
-    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites and recent curated Shot IDs are stored locally. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
+    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites, recent curated Shot IDs, your selected AI assistant and up to five previous saved versions of each private Shot are stored locally. Previous versions may include information removed from the current prompt; clear version history or delete the Shot to remove these local copies. Backups include previous versions. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
     <h3>Accounts and public submissions</h3>
     <p>Supabase and your chosen sign-in provider handle authentication. One Shot stores a derived account identifier, public username and local session records, not your provider password, email or access tokens. Your username and approved submissions are public; pending submissions are visible to you and authorised operators. Withdraw or delete your own submissions in My submissions.</p>
     <h3>AI review</h3>
@@ -100,6 +100,7 @@
       <div id="personalize-fields" class="personalize-fields"></div>
       <div class="dialog-actions"><button class="button secondary" id="apply-details" type="button">Apply details</button><button class="button secondary" id="reset-details" type="button">Reset details and prompt</button></div>
     </section>
+    <label class="assistant-picker">Open with<select id="assistant-select"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
     <div class="launch-actions">
       <a class="button primary launch-link" id="launch-chat" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Copy &amp; open ChatGPT ↗</a>
       <button class="button secondary" id="copy" type="button">Copy prompt</button>
@@ -109,6 +110,7 @@
     <details id="prompt-preview"><summary>View or edit prompt</summary>
       <textarea rows="8" id="detail-content" aria-label="Prompt preview and editor" spellcheck="false"></textarea>
     </details>
+    <details id="version-history" hidden><summary>Version history</summary><p class="privacy-note">Up to five previous saved versions, stored in this browser and included in backups.</p><div id="version-list"></div><button class="button secondary danger" type="button" id="clear-versions">Clear previous versions</button><p id="version-status" role="status"></p></details>
     <div class="dialog-actions"><button class="button secondary" id="save-copy" type="button">Save to My Shots</button><button class="button secondary" id="edit-shot" type="button" hidden>Edit</button><button class="button secondary danger" id="delete-shot" type="button" hidden>Delete</button><button class="button secondary" type="button" id="submit-copy" hidden>Submit a public copy</button><button class="button secondary" type="button" id="share-shot" hidden>Copy public link</button><button class="button secondary danger" type="button" id="withdraw-shot" hidden>Withdraw submission</button><button class="button secondary danger" type="button" id="delete-submission" hidden>Permanently delete submission</button><button class="button secondary" type="button" id="report-shot" hidden>Report Shot</button><span id="copy-status" role="status"></span></div>
     <form method="post" action="about:blank" id="report-form" class="report-form" hidden>
       <label>Reason for report<select name="reason" required><option value="">Select a reason</option><option value="privacy">Personal or confidential information</option><option value="spam">Spam or deceptive content</option><option value="harmful">Harmful content</option><option value="other">Other</option></select></label>

@@ -7,6 +7,25 @@ export function validShot(shot, reserved = new Set()) {
     !reserved.has(shot.id) && fields.every(field => typeof shot[field] === 'string');
 }
 
+// Keep only five previous saved versions. History travels only in explicit local backups.
+export const historyLimit = 5;
+const snapshot = shot => Object.fromEntries(fields.map(field => [field, shot[field]]));
+const sameFields = (a,b) => fields.every(field => a[field] === b[field]);
+export function shotHistory(shot) {
+  if (!Array.isArray(shot?.history)) return [];
+  return shot.history.filter(item => item && fields.every(field => typeof item[field] === 'string') &&
+    typeof item.savedAt === 'string' && Number.isFinite(Date.parse(item.savedAt)))
+    .slice(0,historyLimit).map(item=>({...snapshot(item),savedAt:item.savedAt}));
+}
+function cleanShot(shot) {
+  const clean = {id:shot.id,...snapshot(shot)};
+  const history = shotHistory(shot);
+  return history.length ? {...clean,history} : clean;
+}
+export function samePrivateVersion(a,b) {
+  return !!a && !!b && JSON.stringify(cleanShot(a)) === JSON.stringify(cleanShot(b));
+}
+
 export function readPrivate(storage, reserved = new Set()) {
   const saved = JSON.parse(storage.getItem(storageKey) ?? '[]');
   if (!Array.isArray(saved)) throw new Error('Invalid private library');
@@ -15,20 +34,33 @@ export function readPrivate(storage, reserved = new Set()) {
     if (!validShot(shot, reserved) || seen.has(shot.id)) return false;
     seen.add(shot.id);
     return true;
-  });
+  }).map(cleanShot);
 }
 
 export function writePrivate(storage, shots) {
   storage.setItem(storageKey, JSON.stringify(shots));
 }
 
-export function putPrivate(shots, shot, edit = false) {
+export function putPrivate(shots, shot, edit = false, now = new Date().toISOString()) {
   if (edit) {
-    if (!shots.some(item => item.id === shot.id)) throw new Error('Shot no longer exists');
-    return shots.map(item => item.id === shot.id ? shot : item);
+    const previous = shots.find(item => item.id === shot.id);
+    if (!previous) throw new Error('Shot no longer exists');
+    if (sameFields(previous,shot)) return shots;
+    const history = [{...snapshot(previous),savedAt:now},...shotHistory(previous)].slice(0,historyLimit);
+    return shots.map(item => item.id === shot.id ? {...cleanShot({...shot,history})} : item);
   }
   if (shots.some(item => item.id === shot.id)) throw new Error('Duplicate Shot');
-  return [shot, ...shots];
+  return [{id:shot.id,...snapshot(shot)}, ...shots];
+}
+export function restorePrivate(shots,id,index,now = new Date().toISOString()) {
+  const shot = shots.find(item=>item.id===id);
+  const revision = shotHistory(shot)[index];
+  if (!revision) throw new Error('Version no longer exists');
+  return putPrivate(shots,{id,...snapshot(revision)},true,now);
+}
+export function clearPrivateHistory(shots,id) {
+  if (!shots.some(item=>item.id===id)) throw new Error('Shot no longer exists');
+  return shots.map(item=>item.id===id ? {id,...snapshot(item)} : item);
 }
 
 export function mergeBackup(existing, text, reserved = new Set()) {
@@ -43,7 +75,7 @@ export function mergeBackup(existing, text, reserved = new Set()) {
   for (const shot of backup.shots) {
     if (ids.has(shot.id)) continue;
     ids.add(shot.id);
-    added.push({ id: shot.id, ...Object.fromEntries(fields.map(field => [field, shot[field]])) });
+    added.push(cleanShot(shot));
   }
   return { shots: [...existing, ...added], added: added.length, skipped: backup.shots.length - added.length };
 }

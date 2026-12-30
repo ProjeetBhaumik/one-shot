@@ -63,10 +63,19 @@ export function personalizePrompt(base, fields, values) {
   if (!brief.length) return base;
   return base + '\n\nMY TASK DETAILS\nUse the following user-provided context to fill relevant intake fields and ask only for remaining essential details.\n' + JSON.stringify(Object.fromEntries(brief),null,2);
 }
+export const assistants = Object.freeze({
+  chatgpt: Object.freeze({name:'ChatGPT',href:'https://chatgpt.com/'}),
+  claude: Object.freeze({name:'Claude',href:'https://claude.ai/new'}),
+  gemini: Object.freeze({name:'Gemini',href:'https://gemini.google.com/app'}),
+});
+export function assistantFor(id) {
+  return Object.hasOwn(assistants,id) ? assistants[id] : assistants.chatgpt;
+}
 // Only an untouched, explicitly curated public template can enter a URL.
 // Everything supplied or edited by a user is clipboard-only, even if short.
-export function chatLaunch(content, trustedOriginal) {
-  const url = 'https://chatgpt.com/';
+export function chatLaunch(content, trustedOriginal, provider = 'chatgpt') {
+  const url = assistantFor(provider).href;
+  if(provider !== 'chatgpt') return {href:url,copy:true};
   if(typeof content!=='string'||typeof trustedOriginal!=='string'||content!==trustedOriginal) return {href:url,copy:true};
   try {
     const direct = url+'?q='+encodeURIComponent(content);

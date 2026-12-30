@@ -2,8 +2,8 @@ import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
 import { discoverGroups, discoverCategory } from './categories.js';
 import { starterShots } from './starter-shots.js';
-import {workflowFields,personalizePrompt,chatLaunch,featuredIds} from './shot-workflows.js';
-import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup } from './private-store.js';
+import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds} from './shot-workflows.js';
+import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
 
 const builtInShots = [firstShot, ...starterShots];
 const builtInIds = new Set(builtInShots.map(shot => shot.id));
@@ -56,6 +56,7 @@ const editShot = document.querySelector('#edit-shot');
 const deleteShot = document.querySelector('#delete-shot');
 let view = 'discover';
 let editingId = null;
+let editingSnapshot = null;
 let activeCategory = discoverCategory(new URL(location.href).searchParams.get('category'), builtInShots)?.id ?? '';
 let browseAll = false;
 let findingBest = false;
@@ -286,6 +287,7 @@ function openShot(shot, trigger) {
   const personal = isPrivateShot(shot);
   saveCopy.hidden = personal;
   editShot.hidden = !personal;
+  renderHistory(shot);
   deleteShot.hidden = !personal;
   submitCopy.hidden = !personal || !communitySubmissionsEnabled;
   const shared = isPublishedShot(shot);
@@ -309,6 +311,13 @@ function openShot(shot, trigger) {
 const favoriteButton = document.querySelector('#favorite-shot');
 const launchChat = document.querySelector('#launch-chat');
 const launchNote = document.querySelector('#launch-note');
+const assistantSelect = document.querySelector('#assistant-select');
+const assistantKey = 'one-shot.assistant.v1';
+try { const saved = localStorage.getItem(assistantKey); if ([...assistantSelect.options].some(o=>o.value===saved)) assistantSelect.value=saved; } catch { /* default */ }
+assistantSelect.addEventListener('change',()=>{
+  try { localStorage.setItem(assistantKey,assistantSelect.value); } catch { /* optional preference */ }
+  updateLaunch();
+});
 const personalPanel = document.querySelector('#personalize-panel');
 const personalFields = document.querySelector('#personalize-fields');
 let activeFields = [], activeInputs = [];
@@ -323,6 +332,10 @@ function writeActivity(kind, ids) {
   try { localStorage.setItem(activityKeys[kind],JSON.stringify(ids.slice(0,20))); return true; }
   catch { return false; }
 }
+document.querySelector('#clear-recent').addEventListener('click',()=>{
+  if(writeActivity('recent',[])) renderActivity();
+  else document.querySelector('#activity-status').textContent='Could not clear recently used Shots.';
+});
 function renderActivity() {
   const panel=document.querySelector('#personal-activity');
   if(view!=='private' && !(view==='discover'&&!activeCategory&&!search.value.trim()&&!browseAll)){ panel.hidden=true; return; }
@@ -380,10 +393,12 @@ function updateLaunch(){
   const original=builtInShots.find(s=>s.id===currentShot.id);
   // Only an authentic built-in record is trusted; imported/private content never enters a URL.
   const trusted=builtInIds.has(currentShot.id)&&!publicShotRecords.has(currentShot)?original?.content:undefined;
-  const mode=chatLaunch(promptText.value,trusted);
+  const provider=assistantSelect.value;
+  const mode=chatLaunch(promptText.value,trusted,provider);
+  const name=assistantFor(provider).name;
   launchChat.href=mode.href;
-  launchChat.textContent=mode.copy?'Copy & open ChatGPT ↗':'Open in ChatGPT ↗';
-  launchNote.textContent=mode.copy?'Opens a new tab. Paste the copied prompt into ChatGPT.':'Opens ChatGPT with the public template where supported. Copy manually if it is not filled.';
+  launchChat.textContent=mode.copy?'Copy & open '+name+' ↗':'Open in '+name+' ↗';
+  launchNote.textContent=mode.copy?'Opens a new tab. Paste the copied prompt into '+name+'.':'Opens ChatGPT with the public template where supported. Copy manually if it is not filled.';
 }
 function applyDetails(){
   if(!currentShot||!activeFields.length)return;
@@ -425,15 +440,57 @@ document.querySelector('#copy').addEventListener('click',()=>void copyCurrent(cu
 launchChat.addEventListener('click',event=>{
   if(!currentShot||!promptText.value.trim()){event.preventDefault();launchNote.textContent='Enter a prompt first.';return;}
   const original=builtInShots.find(s=>s.id===currentShot.id);
-  const mode=chatLaunch(promptText.value,publicShotRecords.has(currentShot)?undefined:original?.content);
+  const trusted=builtInIds.has(currentShot.id)&&!publicShotRecords.has(currentShot)?original?.content:undefined;
+  const mode=chatLaunch(promptText.value,trusted,assistantSelect.value);
+  launchChat.href=mode.href;
   if(mode.copy){
     // Clipboard write is initiated synchronously by the click. The anchor opens a fixed URL.
     void copyCurrent(currentShot);
   }else recordUse(currentShot);
 });
 
+const historyPanel = document.querySelector('#version-history');
+const historyList = document.querySelector('#version-list');
+const historyStatus = document.querySelector('#version-status');
+function renderHistory(shot) {
+  historyPanel.open=false;historyList.replaceChildren();historyStatus.textContent='';
+  const versions=isPrivateShot(shot)?shotHistory(shot):[];
+  historyPanel.hidden=!versions.length;
+  versions.forEach((version,index)=>{
+    const item=document.createElement('details');item.className='version-item';
+    const summary=document.createElement('summary');
+    summary.textContent='Previous version '+(index+1)+' · replaced '+new Date(version.savedAt).toLocaleString();
+    const title=document.createElement('p');title.textContent=version.title+' / '+version.category;
+    const description=document.createElement('p');description.textContent=version.description;
+    const content=document.createElement('pre');content.textContent=version.content;
+    const restore=document.createElement('button');restore.type='button';restore.className='button secondary';restore.textContent='Restore this version';
+    restore.addEventListener('click',()=>changeHistory(shot,index));
+    item.append(summary,title,description,content,restore);historyList.append(item);
+  });
+}
+function changeHistory(shot,index) {
+  if(!shot||!isPrivateShot(shot)||currentShot!==shot)return;
+  if(promptText.value!==shot.content) {historyStatus.textContent='Save or discard your unsaved prompt edits before changing history.';return;}
+  const clearing=index===null;
+  if(!window.confirm(clearing?'Permanently clear saved versions of this Shot? The current prompt stays unchanged.':'Restore this previous version? Your current saved prompt will become a previous version.'))return;
+  try {
+    const local=readLocalShots();
+    if(!samePrivateVersion(local.find(item=>item.id===shot.id),shot)) {
+      historyStatus.textContent='This Shot changed in another tab. Reopen the latest saved version first.';return;
+    }
+    const updated=clearing?clearPrivateHistory(local,shot.id):restorePrivate(local,shot.id,index);
+    writePrivate(localStorage,updated);
+    const latest=updated.find(item=>item.id===shot.id);
+    render();openShot(latest,privateTab);
+    copyStatus.textContent=clearing?'Previous versions cleared.':'Previous version restored.';
+    if(!historyPanel.hidden)historyPanel.open=true;
+  } catch {historyStatus.textContent='Could not update version history. Your saved prompt has not been changed.';}
+}
+document.querySelector('#clear-versions').addEventListener('click',()=>changeHistory(currentShot,null));
+
 function openEditor(source, edit = false) {
   editingId = edit ? source.id : null;
+  editingSnapshot = edit ? currentShot : null;
   form.reset();
   for (const field of fields) {
     form.elements[field].setCustomValidity('');
@@ -461,12 +518,12 @@ editShot.addEventListener('click', () => {
 });
 deleteShot.addEventListener('click', () => {
   if (!currentShot || !isPrivateShot(currentShot)) return;
-  if (!window.confirm('Delete this private Shot from this browser? Export a backup first if you want to keep it.')) return;
+  if (!window.confirm('Delete this private Shot and its previous versions from this browser? Export a backup first if you want to keep them.')) return;
   try {
     writePrivate(localStorage, readLocalShots().filter(shot => shot.id !== currentShot.id));
     detail.close();
     setView('private');
-    privateStatus.textContent = 'Private Shot deleted.';
+    privateStatus.textContent = 'Private Shot and its previous versions deleted.';
   } catch {
     copyStatus.textContent = 'Could not delete this Shot. Your data has not been changed.';
   }
@@ -484,7 +541,7 @@ document.querySelector('#export-private').addEventListener('click', () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    privateStatus.textContent = 'Backup downloaded. It contains your private prompt text; keep it somewhere safe.';
+    privateStatus.textContent = 'Backup downloaded. It contains your private prompts and their saved versions; keep it somewhere safe.';
   } catch {
     privateStatus.textContent = 'Could not export the private library.';
   }
@@ -518,8 +575,15 @@ detail.addEventListener('close', () => {
   if(detail.open)return;
   clearPublicUrl();
   personalFields.replaceChildren();activeFields=[];activeInputs=[];promptText.value='';launchChat.href='https://chatgpt.com/';
-  if(view==='private')renderActivity();
+  historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
+  lastPersonalized='';currentShot=null;
+  renderActivity();
   if (!publish.open && !submissionDialog.open && focusReturn?.isConnected) focusReturn.focus();
+});
+
+publish.addEventListener('close',()=>{
+  if(publish.open)return;
+  form.reset();editingId=null;editingSnapshot=null;
 });
 
 form.addEventListener('input', event => event.target.setCustomValidity(''));
@@ -542,14 +606,21 @@ form.addEventListener('submit', event => {
     content: values.get('content'),
   };
   try {
-    writePrivate(localStorage, putPrivate(readLocalShots(), shot, editingId !== null));
+    const local = readLocalShots();
+    if(editingId!==null&&!samePrivateVersion(local.find(item=>item.id===editingId),editingSnapshot)) {
+      error.textContent='This Shot changed in another tab. Your edits are still here. Copy them before reopening the latest saved version.';
+      error.hidden=false;return;
+    }
+    const updated = putPrivate(local,shot,editingId!==null);
+    writePrivate(localStorage,updated);
+    Object.assign(shot,updated.find(item=>item.id===shot.id));
   } catch {
     error.textContent = 'This browser could not save your Shot. Your draft is still here.';
     error.hidden = false;
     return;
   }
   form.reset();
-  editingId = null;
+  editingId = null;editingSnapshot=null;
   publish.close();
   setView('private', false);
   document.querySelector('#library').scrollIntoView({ block: 'nearest' });
@@ -573,7 +644,8 @@ taskSearch.addEventListener('submit', event => {
   render();
 });
 window.addEventListener('storage', event => {
-  if (view === 'private' && (event.key === storageKey || event.key === null)) render();
+  if ((view === 'private' && event.key === storageKey) || event.key === null) render();
+  else if(Object.values(activityKeys).includes(event.key))renderActivity();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
