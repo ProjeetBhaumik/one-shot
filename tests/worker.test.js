@@ -82,7 +82,7 @@ test('origin and review quotas enforce boundaries',async()=>{
 test('build allowlists only browser assets',async()=>{
   execFileSync(process.execPath,['scripts/build.mjs'],{cwd:new URL('../',import.meta.url)});
   assert.deepEqual((await readdir(new URL('../dist/',import.meta.url))).sort(),
-    ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css','shot-workflows.js'].sort());
+    ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css','shot-workflows.js','categories.js'].sort());
 });
 
 test('read-only mode defaults closed; missing secrets cannot enable registration',async()=>{

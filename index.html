@@ -40,7 +40,9 @@
   </section>
   <section id="recommendation" class="recommendation" aria-label="Best Shot match" hidden></section>
   <section id="library" class="library" aria-labelledby="library-title">
-    <div class="library-heading"><h2 id="library-title">Explore Shots</h2><p id="count" role="status"></p></div>
+    <div id="category-navigation" class="category-navigation" hidden><a href="./" id="category-back">← All categories</a></div>
+    <div class="library-heading"><h2 id="library-title" tabindex="-1">Explore categories</h2><p id="count" role="status"></p></div>
+    <div id="category-grid" class="category-grid" hidden></div>
     <div id="personal-activity" class="personal-activity" hidden>
       <section id="favorites-section" hidden><h3>Favourites</h3><div id="favorite-list" class="activity-list"></div></section>
       <section id="recent-section" hidden><h3>Recently used</h3><div id="recent-list" class="activity-list"></div></section>
@@ -64,6 +66,7 @@
       <p class="community-status" id="community-status" role="status"></p>
     </div>
     <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
+    <div id="editorial-heading" class="editorial-heading" hidden><h3>Editor’s picks</h3><button id="browse-all" class="text-button" type="button">View all Shots →</button></div>
     <div class="shots" id="shots"></div>
   </section>
 </main>

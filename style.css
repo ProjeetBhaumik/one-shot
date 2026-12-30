@@ -304,3 +304,18 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .launch-actions .button { flex:1; }
   #detail-content { font-size:16px; }
 }
+
+/* Category-first editorial index. Only categories with actual Shots are shown. */
+.category-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 30px; }
+.category-card { display:flex;flex-direction:column;gap:9px;min-height:154px;padding:19px;border:1px solid var(--ink);background:var(--field); }
+.category-card:hover { background:var(--panel); }
+.category-name { font:400 29px/1.05 var(--serif);letter-spacing:-.045em; }
+.category-description { color:var(--muted);font-size:14px;line-height:1.35; }
+.category-meta { margin-top:auto;padding-top:9px;font:700 12px/1.3 var(--mono); }
+.category-navigation { margin-top:17px; }
+.category-navigation a { font:700 13px/1.4 var(--mono);text-decoration:underline;text-underline-offset:4px; }
+.editorial-heading { display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--ink);padding-top:15px; }
+.editorial-heading h3 { margin:0;font:400 27px/1.15 var(--serif);letter-spacing:-.04em; }
+.editorial-heading button { font:700 12px/1.3 var(--mono); }
+@media(max-width:740px){.category-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.category-card{min-height:142px;padding:15px;}.category-name{font-size:25px;}}
+@media(max-width:350px){.category-grid{grid-template-columns:1fr;}.category-card{min-height:0;}}

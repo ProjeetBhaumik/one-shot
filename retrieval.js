@@ -23,6 +23,12 @@ const equivalents = [
   ['meeting','meetings'],
   ['meal','meals','dinner','cook','cooking'],
   ['budget','cost','affordable','cheap','cheaper','price','prices'],
+  ['interview','interviews','interviewing'],
+  ['practise','practice','rehearse','rehearsal'],
+  ['decision','decisions','decide','deciding','choose','choice','choices'],
+  ['project','projects'],
+  ['brief','briefing','requirements','specification','spec'],
+  ['idea','ideas','concept','concepts'],
 ];
 const vocabulary = new Map(equivalents.flatMap(group => group.map(word => [word, group[0]])));
 

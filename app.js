@@ -1,5 +1,6 @@
 import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
+import { discoverGroups, discoverCategory } from './categories.js';
 import { starterShots } from './starter-shots.js';
 import {workflowFields,personalizePrompt,chatLaunch,featuredIds} from './shot-workflows.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup } from './private-store.js';
@@ -55,7 +56,8 @@ const editShot = document.querySelector('#edit-shot');
 const deleteShot = document.querySelector('#delete-shot');
 let view = 'discover';
 let editingId = null;
-let activeCategory = '';
+let activeCategory = discoverCategory(new URL(location.href).searchParams.get('category'), builtInShots)?.id ?? '';
+let browseAll = false;
 let findingBest = false;
 let currentShot;
 let focusReturn;
@@ -78,6 +80,8 @@ function libraryShots() {
 function setView(next, focus = true) {
   view = next;
   activeCategory = '';
+  browseAll = false;
+  clearCategoryUrl();
   findingBest = false;
   search.value = '';
   const personal = view === 'private';
@@ -131,18 +135,68 @@ function makeCard(shot) {
   return card;
 }
 
+function clearCategoryUrl() {
+  const url = new URL(location.href);
+  if (url.searchParams.has('category')) {
+    url.searchParams.delete('category');
+    history.replaceState(null, '', url);
+  }
+}
+
+function renderDiscovery(groups, selected, searching) {
+  const home = view === 'discover' && !selected && !searching && !browseAll;
+  const grid = document.querySelector('#category-grid');
+  grid.hidden = !home;
+  grid.replaceChildren();
+  document.querySelector('#editorial-heading').hidden = !home;
+  document.querySelector('#category-navigation').hidden = view !== 'discover' || home;
+  filters.hidden = view === 'discover';
+  if (view !== 'discover') return false;
+  document.querySelector('#library-title').textContent = searching ? 'Search results' : selected ? selected.name : browseAll ? 'All Shots' : 'Explore categories';
+  for (const group of home ? groups : []) {
+    const link = document.createElement('a');
+    link.className = 'category-card';
+    link.href = '?category=' + encodeURIComponent(group.id);
+    const label = document.createElement('span');
+    label.className = 'category-name';
+    label.textContent = group.name;
+    const description = document.createElement('span');
+    description.className = 'category-description';
+    description.textContent = group.description;
+    const meta = document.createElement('span');
+    meta.className = 'category-meta';
+    meta.textContent = group.shots.length + (group.shots.length === 1 ? ' Shot' : ' Shots') + '  →';
+    link.append(label,description,meta);
+    grid.append(link);
+  }
+  return home;
+}
+document.querySelector('#browse-all').addEventListener('click',()=>{
+  browseAll = true;
+  render();
+  document.querySelector('#library-title').focus();
+});
+document.querySelector('#category-back').addEventListener('click',event=>{
+  event.preventDefault();
+  setView('discover',false);
+  document.querySelector('#library-title').focus();
+});
+
 function render() {
   const shots = libraryShots();
   const categories = categoryList(shots);
-  if (!categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
+  const groups = view === 'discover' ? discoverGroups(shots) : [];
+  const selected = view === 'discover' ? discoverCategory(activeCategory, shots) : null;
+  if (view !== 'discover' && !categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
   renderRecommendation(shots);
-  const categoryMatches = shots.filter(shot=>!activeCategory||activeCategory===normalize(shot.category));
+  const categoryMatches = view === 'discover' ? selected?.shots ?? shots : shots.filter(shot=>!activeCategory||activeCategory===normalize(shot.category));
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const ranked = words.length ? rankShots(search.value,categoryMatches).map(r=>r.shot) : [];
   const exact = words.length ? categoryMatches.filter(shot=>words.every(word=>normalize(fields.map(field=>shot[field]).join(' ')).includes(word))) : categoryMatches;
   const results = words.length ? [...new Set([...ranked,...exact])] : categoryMatches;
   cards.classList.toggle('discover-grid',view==='discover');
   renderActivity();
+  const categoryHome = renderDiscovery(groups, selected, words.length > 0);
 
   const focusedFilter = filters.contains(document.activeElement);
   filters.replaceChildren();
@@ -164,7 +218,8 @@ function render() {
   document.querySelector('#categories').replaceChildren(...options);
   document.querySelector('#count').textContent = results.length + (results.length === 1 ? ' Shot' : ' Shots');
 
-  cards.replaceChildren(...results.map(makeCard));
+  const displayed = categoryHome ? shots.filter(shot=>featuredIds.includes(shot.id)) : results;
+  cards.replaceChildren(...displayed.map(makeCard));
   if (!results.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
@@ -178,6 +233,8 @@ function render() {
       if (view === 'private' && shots.length === 0) { openEditor(); return; }
       search.value = '';
       activeCategory = '';
+      browseAll = false;
+      clearCategoryUrl();
       render();
       search.focus();
     });
@@ -268,7 +325,7 @@ function writeActivity(kind, ids) {
 }
 function renderActivity() {
   const panel=document.querySelector('#personal-activity');
-  if(view!=='private'){ panel.hidden=true; return; }
+  if(view!=='private' && !(view==='discover'&&!activeCategory&&!search.value.trim()&&!browseAll)){ panel.hidden=true; return; }
   for(const [kind, sectionId, listId] of [['favorites','favorites-section','favorite-list'],['recent','recent-section','recent-list']]){
     const items=activity(kind);
     const section=document.querySelector('#'+sectionId), list=document.querySelector('#'+listId);
@@ -501,6 +558,7 @@ form.addEventListener('submit', event => {
 
 search.addEventListener('input', () => {
   findingBest = false;
+  if (view === 'discover' && search.value.trim()) { activeCategory = ''; clearCategoryUrl(); }
   render();
 });
 taskSearch.addEventListener('submit', event => {
@@ -511,6 +569,7 @@ taskSearch.addEventListener('submit', event => {
   }
   findingBest = true;
   activeCategory = '';
+  clearCategoryUrl();
   render();
 });
 window.addEventListener('storage', event => {
