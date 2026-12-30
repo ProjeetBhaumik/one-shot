@@ -1,5 +1,11 @@
 // Editorial groups for the public library. Personal/community categories are untouched.
 const groups = [
+  {id:'finance', name:'Finance & money', description:'Understand spending, investments and financial decisions with evidence.', categories:['Finance']},
+  {id:'property', name:'Property & living', description:'Compare homes, housing costs and practical moving options.', categories:['Property']},
+  {id:'health', name:'Health & fitness', description:'Plan balanced routines and prepare for informed health conversations.', categories:['Health & Fitness']},
+  {id:'business', name:'Business & entrepreneurship', description:'Research markets, test business ideas and plan growth.', categories:['Business']},
+  {id:'technology', name:'Technology & engineering', description:'Solve technical problems and evaluate systems carefully.', categories:['Technology']},
+  {id:'administration', name:'Consumer rights & administration', description:'Understand documents, compare services and organise paperwork.', categories:['Administration']},
   {id:'career', name:'Career', description:'Find roles, strengthen your CV and write applications.', categories:['Career']},
   {id:'travel', name:'Travel', description:'Find holidays, flights and accommodation that fit your budget.', categories:['Travel']},
   {id:'shopping', name:'Shopping', description:'Research products, compare offers and make better purchases.', categories:['Shopping']},

@@ -29,6 +29,14 @@ const equivalents = [
   ['project','projects'],
   ['brief','briefing','requirements','specification','spec'],
   ['idea','ideas','concept','concepts'],
+  ['spending','expense','expenses','outgoings','expenditure','budgeting'],
+  ['audit','auditing','analyse','analyze','analysis','analysing','analyzing'],
+  ['subscription','subscriptions','memberships'],
+  ['investment','investments','investing','invest','equity','equities','stock','stocks','shares'],
+  ['company','companies','firm','firms'],
+  ['valuation','valuations','value'],
+  ['cashflow','cashflows'],
+
   ['scene','scenes','fiction','story','stories','novel','novels'],
 ];
 const vocabulary = new Map(equivalents.flatMap(group => group.map(word => [word, group[0]])));

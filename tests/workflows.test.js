@@ -42,3 +42,12 @@ test('alternative assistants use official fixed destinations and never put promp
     assert.deepEqual(chatLaunch('public template','public template',provider),{href:url,copy:true});
   }
 });
+test('finance taxonomy recognises alternative task language without publishing synthetic fixtures',()=>{
+  const fixtures=[
+    {id:'spending',title:'Audit my spending and cash flow',description:'Examine subscriptions and bills.',category:'Finance',content:'Reconcile expenses and transfers.'},
+    {id:'company',title:'Research a listed company before investing',description:'Analyse its financial statements and valuation.',category:'Finance',content:'Compare evidence and risks.'}
+  ];
+  for(const [q,id] of [['analyse my expenses','spending'],['subscription audit','spending'],['research stocks','company']]){
+    assert.equal(rankShots(q,[...starterShots,...fixtures])[0]?.shot.id,id,q);
+  }
+});

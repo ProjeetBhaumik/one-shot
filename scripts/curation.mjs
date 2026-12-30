@@ -42,6 +42,35 @@ export function inspect(record) {
   return { digest, candidateScore, baselineScore, ready, approved, problems };
 }
 
+// A complete-input trial can establish non-inferiority, not superiority. For
+// guided intake workflows, a prospectively defined, separate incomplete-input
+// cohort must still clear the original improvement gate. Keep both cohorts.
+export function inspectHoldout(record, prior) {
+  const result = inspect(record);
+  const earlier = inspect(prior);
+  const problems = [...result.problems];
+  if (typeof record.protocol !== 'string' || !record.protocol.trim()) problems.push('Record the prospective holdout protocol.');
+  if (result.digest !== earlier.digest) problems.push('Candidate versions differ.');
+  if (earlier.problems.some(problem => problem !== 'Improvement over the simple baseline is too small.') ||
+      earlier.candidateScore === null || earlier.candidateScore < 90 ||
+      earlier.candidateScore - earlier.baselineScore < -2) {
+    problems.push('Complete-input cohort did not establish high quality and non-inferiority.');
+  }
+  const previousIds = new Set((prior.cases ?? []).map(item=>item.id));
+  const previousInputs = new Set((prior.cases ?? []).map(item=>item.input));
+  if ((record.cases ?? []).some(item=>previousIds.has(item.id)||previousInputs.has(item.input))) {
+    problems.push('Holdout cases must be distinct from the complete-input cohort.');
+  }
+  const ready = problems.length === 0;
+  return {...result, earlierCandidateScore:earlier.candidateScore, earlierBaselineScore:earlier.baselineScore,
+    ready, approved:ready && result.approved, problems};
+}
+
+export function exportHoldout(record, prior) {
+  if (!inspectHoldout(record,prior).approved) throw new Error('Holdout release requirements have not been met.');
+  return exportCandidate(record);
+}
+
 export function exportCandidate(record) {
   if (!inspect(record).approved) throw new Error('Candidate is not eligible and explicitly approved for this version.');
   const { id, title, description, category, content } = record.candidate;

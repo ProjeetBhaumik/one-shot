@@ -19,3 +19,9 @@ test('unknown category slugs are safe and uncategorised Shots do not disappear',
   assert.deepEqual(discoverCategory('other',[...shots,newShot]).shots,[newShot]);
   assert.deepEqual(discoverGroups([]),[]);
 });
+test('new editorial groups never render as empty placeholders',()=>{
+  assert.equal(discoverCategory('finance',shots),null);
+  const candidate={id:'synthetic-finance',category:'Finance'};
+  assert.deepEqual(discoverCategory('finance',[...shots,candidate]).shots,[candidate]);
+  assert.equal(discoverCategory('health',[...shots,candidate]),null);
+});
