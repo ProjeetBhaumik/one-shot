@@ -1,6 +1,6 @@
 import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
-import { discoverGroups, discoverCategory } from './categories.js';
+import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
 import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds} from './shot-workflows.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
@@ -63,6 +63,13 @@ let findingBest = false;
 let currentShot;
 let focusReturn;
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const searchPlaceholder = createSearchPlaceholder(search, () =>
+  document.hidden || document.activeElement === search || reducedMotion.matches ||
+  detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open);
+window.setInterval(() => searchPlaceholder.advance(), 5000);
+
+
 function readLocalShots() {
   return readPrivate(localStorage, builtInIds);
 }
@@ -96,7 +103,6 @@ function setView(next, focus = true) {
     : community ? 'Explore prompts shared by other people.'
     : 'Find a workflow for the task at hand. Personalise it, then open it in your AI assistant.';
   document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Explore Shots';
-  search.placeholder = personal ? 'Search your private prompts' : community ? 'Search public Shots' : 'e.g. Find a holiday within my budget';
   privateTools.hidden = !personal;
   communityTools.hidden = !community;
   privateStatus.textContent = '';
@@ -188,6 +194,8 @@ function render() {
   const categories = categoryList(shots);
   const groups = view === 'discover' ? discoverGroups(shots) : [];
   const selected = view === 'discover' ? discoverCategory(activeCategory, shots) : null;
+  searchPlaceholder.setExamples(view === 'discover' ? discoverSearchExamples(shots, selected) :
+    [view === 'private' ? 'Search your private prompts' : 'Search public Shots']);
   if (view !== 'discover' && !categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
   renderRecommendation(shots);
   const categoryMatches = view === 'discover' ? selected?.shots ?? shots : shots.filter(shot=>!activeCategory||activeCategory===normalize(shot.category));
