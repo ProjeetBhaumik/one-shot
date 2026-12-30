@@ -432,7 +432,15 @@ async function api(path, {method = 'GET', data} = {}) {
     if (path === '/api/alias' && response.status === 400) message = 'Choose a username with 3–30 letters, numbers, underscores or hyphens. Avoid personal identifiers and official names.';
     if (path === '/api/alias' && response.status === 409) message = 'That username is unavailable. Choose another.';
     if (path === '/api/review' && response.status === 429) message = 'The free AI review limit has been reached. Try again later or edit manually.';
-    if (path === '/api/review' && response.status === 503) message = 'AI review is temporarily unavailable. You can still edit manually.';
+    if (path === '/api/review' && response.status === 503) {
+      const reasons = {
+        binding_missing: 'AI review is not connected on the server (AI-01).',
+        inference_failed: 'The AI provider could not complete the request (AI-02).',
+        invalid_output: 'The AI returned a review that did not pass validation (AI-03).',
+      };
+      message = Object.hasOwn(reasons, result.reason) ? reasons[result.reason] : 'AI review is temporarily unavailable (AI-00).';
+      message += ' You can still edit manually.';
+    }
     if (response.status === 403 && /^\/api\/auth\/(google|github)$/.test(path)) {
       const reasons = {origin: 'Sign-in request origin could not be verified. Reload One Shot and try again.',
         challenge: 'Security check rejected. Repeat the security check and try again.',

@@ -234,3 +234,21 @@ test('email routes are disabled and unadvertised by default even when social acc
   assert.equal((await (await f.call('/api/auth/providers')).json()).emailAuthEnabled,false);
   assert.equal((await f.call('/api/auth/email/login','POST',{})).status,503);
 });
+
+
+test('review failures expose only fixed diagnostic codes and never store reviewed versions',async()=>{
+  const f=fixture();const a=await f.account('sample_a');
+  const original=f.env.AI;
+  delete f.env.AI;
+  let res=await f.call('/api/review','POST',prompt,a);
+  assert.equal(res.status,503);assert.equal((await res.json()).reason,'binding_missing');
+  f.env.AI={run:async()=>{throw new Error('synthetic private provider error');}};
+  res=await f.call('/api/review','POST',prompt,a);
+  assert.equal(res.status,503);const error=await res.json();assert.equal(error.reason,'inference_failed');
+  assert.ok(!JSON.stringify(error).includes('synthetic private'));
+  f.env.AI={run:async()=>({response:'invalid model output'})};
+  res=await f.call('/api/review','POST',prompt,a);
+  assert.equal(res.status,503);assert.equal((await res.json()).reason,'invalid_output');
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM reviewed_versions').get().n,0);
+  f.env.AI=original;
+});

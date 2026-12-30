@@ -246,11 +246,14 @@ async function api(request, env, url) {
     if(!await clientRateAllowed(request,env,path==='/api/review'?'review':'submit',path==='/api/review'?3:8,86400))
       return error('Daily request limit reached.',429);
     if(path==='/api/review') {
-      if (!env.AI) return error('AI review is temporarily unavailable. You can still submit manually.',503);
+      if (typeof env.AI?.run !== 'function') return json({error:'AI review is unavailable.',reason:'binding_missing'},503);
       if (!await limit(db,'review:'+account.id,2) || !await limit(db,'review:global',5)) return error('Free daily review limit reached. Try again tomorrow.',429);
       let result;
       try { result=await reviewSubmission(submission,env); }
-      catch { return error('AI review could not be completed. Your draft is unchanged.',503); }
+      catch (e) {
+        const reason=['binding_missing','inference_failed','invalid_output'].includes(e?.reason)?e.reason:'review_unavailable';
+        return json({error:'AI review could not be completed. Your draft is unchanged.',reason},503);
+      }
       await db.batch([
         db.prepare('DELETE FROM reviewed_versions WHERE day < ?').bind(daysAgo(7)),
         ...await Promise.all([submission,{...submission,content:result.revisedContent}].map(async s=>db.prepare(
