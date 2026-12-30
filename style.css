@@ -271,3 +271,36 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 #email-auth-form { margin-bottom: 10px; }
 #email-auth + #social-login { margin-top: 18px; }
 #privacy-dialog p { line-height: 1.6; }
+
+/* Task-first editorial cards and a focused workflow launcher. */
+.discover-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-top:14px; }
+.discover-grid .shot { border:1px solid var(--ink);background:var(--field); }
+.discover-grid .shot-link { min-height:172px;height:100%;padding:22px;align-items:flex-start; }
+.discover-grid .shot-main { gap:10px; }
+.discover-grid .shot-title { font-size:clamp(23px,2.8vw,31px);line-height:1.09; }
+.discover-grid .shot-description { line-height:1.5; }
+.discover-grid .shot-action { align-self:flex-end; }
+.discover-grid .empty { grid-column:1/-1; }
+.personalize-panel { border-top:1px solid var(--line);padding-top:12px;margin-bottom:20px; }
+.personalize-panel h3 { margin:0 0 6px; }
+.personalize-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px; }
+.personalize-fields label:has(textarea) { grid-column:1/-1; }
+.personalize-panel button { min-height:38px; }
+.launch-actions { display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin:14px 0 8px; }
+.launch-link { display:inline-flex;align-items:center;justify-content:center; }
+#prompt-preview { margin:16px 0;border:1px solid var(--line);background:var(--field); }
+#prompt-preview summary { cursor:pointer;padding:12px;font:700 13px/1.4 var(--mono); }
+#detail-content { width:100%;display:block;padding:12px;min-height:200px;border:0;border-top:1px solid var(--line);background:var(--field);font:14px/1.6 var(--mono);resize:vertical; }
+.personal-activity { display:grid;gap:12px;margin-bottom:16px; }
+.personal-activity h3 { margin:0 0 8px; }
+.activity-list { display:flex;flex-wrap:wrap;gap:6px; }
+.activity-button { padding:8px 12px;background:var(--field);border:1px solid var(--line);text-align:left; }
+.activity-button:hover { border-color:var(--ink); }
+@media(max-width:620px){
+  .discover-grid { grid-template-columns:1fr;gap:9px; }
+  .discover-grid .shot-link { min-height:0;padding:16px; }
+  .personalize-fields { grid-template-columns:1fr; }
+  .launch-link { flex:1 1 100%; }
+  .launch-actions .button { flex:1; }
+  #detail-content { font-size:16px; }
+}

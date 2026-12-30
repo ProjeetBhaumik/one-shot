@@ -82,7 +82,8 @@ In Cloudflare **Turnstile**, create a Free managed widget restricted to the exac
 | `RATE_LIMIT_SECRET` | Secret | Random value with at least 32 characters; never put it in GitHub or chat. HMAC fingerprints scoped to purpose and time window, not raw IPs, enforce network limits. |
 | `TURNSTILE_SITE_KEY` | Text | Public widget site key |
 | `TURNSTILE_SECRET_KEY` | Secret | Server-only widget verification key |
-| `COMMUNITY_ENABLED` | Text | Leave unset or `false` until controlled tests are ready; `true` enables registration and contributions only with valid config. |
+| `COMMUNITY_ENABLED` | Text | Leave unset or `false` until controlled tests are ready; `true` enables account access only with valid config. |
+| `COMMUNITY_SUBMISSIONS_ENABLED` | Text | Unset or false by default. Only set to true after safety, quality and human moderation gates have been tested. This independently controls new submissions and AI reviews; it does not disable accounts or browsing. |
 | `COMMUNITY_ACCESS` | Text | `private-test` for controlled Google sign-in, or `public` after release approval. Unset or invalid closes community access. |
 | `TEST_USER_EMAILS` | Secret | Comma-separated exact Google email addresses of consenting testers, up to 20. Only used during private testing. Never put these addresses in source code, screenshots or chat. |
 
@@ -101,7 +102,7 @@ Before toggling the gate on publicly, enable MFA on the Cloudflare, Supabase, an
 
 ### Moderation
 
-Community submissions start as pending. There is deliberately no public admin endpoint. An authorized operator can inspect individual pending records through the Cloudflare D1 console, then approve only a suitable, non-sensitive prompt:
+New submissions and AI reviews are paused by default via the independent contribution flag. Existing submissions and account controls are preserved. When deliberately enabled, community submissions start as pending. There is deliberately no public admin endpoint. An authorized operator can inspect individual pending records through the Cloudflare D1 console, then approve only a suitable, non-sensitive prompt:
 
 ```sql
 SELECT id, title, description, category, content FROM shots WHERE status = 'pending';
@@ -119,16 +120,20 @@ Do not copy pending submissions into external logs, public issue trackers or rep
 - `server/review.js`: privacy screening, bounded structured Workers AI review and validated edits.
 - `index.html`, `style.css`, `app.js`: responsive library, account and submission experience.
 - `private-store.js`: browser-local editing, validation and backups.
+- `shot-workflows.js`: explicit first-party personalisation fields, bounded prompt composition and privacy-aware ChatGPT launch links.
 - `seed.js`, `starter-shots.js`, `retrieval.js`: first-party content and deterministic search.
 - `scripts/build.mjs`: public asset allowlist.
 - `tests/`: local authentication, AI validation and community integration tests.
 
 ## Roadmap
 
-1. Verify the live deployment and run a controlled two-account release test. Add an operator moderation interface, reporting and abuse controls.
-2. Add funded or free-tier-compatible review evaluations using representative test inputs, version history and prompt forks. Measure actual task success separately from LLM quality scores.
-3. Improve discovery using observed search failures, model-specific notes, useful output examples and optional semantic retrieval.
-4. Consider opt-in encrypted private synchronization and team workspaces only after resolving privacy, recovery, retention and operating costs.
+One Shot is a task-first library of carefully curated AI workflows, with a separate, restricted community feed.
+
+1. Task-oriented discovery, personalisation and prompt preview, optional ChatGPT launch with clipboard fallback, local favourites and recent workflows. No account needed for the curated collection. User-entered or edited content never goes in URLs.
+2. Curated candidate discovery, licensing checks, deduplication, paired baseline and candidate evaluations on synthetic inputs, and explicit owner approval before adding content. No automated publication. Keep candidate artifacts outside the public assets.
+3. Optional account-isolated private synchronisation, export/deletion and controlled two-account testing. Keep existing local drafts and clarify the difference between local and synced storage.
+4. Separate community safety and quality checks, human moderation, reporting, quota and abuse controls before enabling contributions. Community browsing and accounts stay independent of this switch.
+5. Private shared workspaces, explicit invitations, owner/editor/viewer permissions and cross-workspace isolation tests. Consider paid offerings only when repeat use is demonstrated.
 
 ## Starter Shot trials
 

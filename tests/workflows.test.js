@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chatLaunch,personalizePrompt,workflowFields} from '../shot-workflows.js';
+import {rankShots} from '../retrieval.js';
+import {starterShots} from '../starter-shots.js';
+test('launch transfers only an untouched short public template; all other content uses the fixed URL',()=>{
+  const publicTemplate='Review my writing';
+  assert.equal(new URL(chatLaunch(publicTemplate,publicTemplate).href).searchParams.get('q'),publicTemplate);
+  for(const [content,original] of [['synthetic private info',undefined],['modified prompt',publicTemplate],['x'.repeat(3000),'x'.repeat(3000)],['\uD800','\uD800']]){
+    assert.deepEqual(chatLaunch(content,original),{href:'https://chatgpt.com/',copy:true});
+  }
+});
+test('personalisation preserves base instructions and includes only bounded non-empty entered details',()=>{
+  const fields=workflowFields('holiday-finder');
+  const base='Original instructions';
+  assert.equal(personalizePrompt(base,fields,['','','','']),base);
+  const draft=personalizePrompt(base,fields,['London','','£800','']);
+  assert.ok(draft.startsWith(base));
+  assert.ok(draft.includes('London')&&draft.includes('£800'));
+  assert.ok(!draft.includes('Dates and travellers'));
+  assert.equal(workflowFields('unknown').length,0);
+  assert.equal(workflowFields('__proto__').length,0);
+  assert.equal(chatLaunch(draft,base).copy,true);
+});
+test('natural task search matches the four core curated workflows',()=>{
+  for(const [query,id] of [
+    ['find an affordable vacation with flights and accommodation','holiday-finder'],
+    ['find a vacancy in my industry','job-search-agent'],
+    ['critique my resume','cv-review-ats-audit'],
+    ['buy products within my budget','shopping-research-agent'],
+  ]) assert.equal(rankShots(query,starterShots)[0]?.shot.id,id,query);
+  assert.equal(rankShots('unicorn interstellar teleportation',starterShots).length,0);
+});

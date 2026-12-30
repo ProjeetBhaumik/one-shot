@@ -1,6 +1,7 @@
 import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
 import { starterShots } from './starter-shots.js';
+import {workflowFields,personalizePrompt,chatLaunch,featuredIds} from './shot-workflows.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup } from './private-store.js';
 
 const builtInShots = [firstShot, ...starterShots];
@@ -48,6 +49,7 @@ let submissionNotice = '';
 let account = null;
 let accountRequest = 0;
 let communityEnabled = false;
+let communitySubmissionsEnabled = false;
 const saveCopy = document.querySelector('#save-copy');
 const editShot = document.querySelector('#edit-shot');
 const deleteShot = document.querySelector('#delete-shot');
@@ -63,7 +65,7 @@ function readLocalShots() {
 }
 
 function libraryShots() {
-  if (view === 'discover') return builtInShots;
+  if (view === 'discover') return [...builtInShots].sort((a,b)=>(featuredIds.includes(a.id)?featuredIds.indexOf(a.id):99)-(featuredIds.includes(b.id)?featuredIds.indexOf(b.id):99));
   if (view === 'community') return communityShots;
   try {
     return readLocalShots();
@@ -86,10 +88,10 @@ function setView(next, focus = true) {
   document.querySelector('#hero-title').textContent = personal ? 'My Shots' : community ? 'Community' : 'What do you want to do?';
   document.querySelector('#hero-intro').textContent = personal
     ? 'Your own prompts, ready whenever you need them.'
-    : community ? 'Find prompts shared by other people, or contribute one of your own.'
-    : 'Find a prompt for a task, or save one you’d use again.';
-  document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Browse Shots';
-  search.placeholder = personal ? 'Search your private prompts' : community ? 'Search public Shots' : 'e.g. Help me build a web app';
+    : community ? 'Explore prompts shared by other people.'
+    : 'Find a workflow for the task at hand. Personalise it, then open it in your AI assistant.';
+  document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Explore Shots';
+  search.placeholder = personal ? 'Search your private prompts' : community ? 'Search public Shots' : 'e.g. Find a holiday within my budget';
   privateTools.hidden = !personal;
   communityTools.hidden = !community;
   privateStatus.textContent = '';
@@ -114,7 +116,7 @@ function makeCard(shot) {
   card.querySelector('.chip').textContent = shot.category;
   const origin = card.querySelector('.origin');
   origin.textContent = 'Private';
-  if (builtInIds.has(shot.id)) origin.textContent = 'Starter Shot';
+  if (builtInIds.has(shot.id)) origin.textContent = 'One Shot library';
   if (shot.id === firstShot.id) origin.textContent = 'Original Shot';
   if (publicShotRecords.has(shot)) {
     if (!builtInIds.has(shot.id)) origin.textContent = 'By ' + shot.author;
@@ -133,14 +135,14 @@ function render() {
   const shots = libraryShots();
   const categories = categoryList(shots);
   if (!categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
-  const words = findingBest ? [] : normalize(search.value).split(/\s+/).filter(Boolean);
   renderRecommendation(shots);
-
-  const results = shots.filter(shot => {
-    const haystack = normalize(fields.map(field => shot[field]).join(' '));
-    return (!activeCategory || activeCategory === normalize(shot.category)) &&
-      words.every(word => haystack.includes(word));
-  });
+  const categoryMatches = shots.filter(shot=>!activeCategory||activeCategory===normalize(shot.category));
+  const words = normalize(search.value).split(/\s+/).filter(Boolean);
+  const ranked = words.length ? rankShots(search.value,categoryMatches).map(r=>r.shot) : [];
+  const exact = words.length ? categoryMatches.filter(shot=>words.every(word=>normalize(fields.map(field=>shot[field]).join(' ')).includes(word))) : categoryMatches;
+  const results = words.length ? [...new Set([...ranked,...exact])] : categoryMatches;
+  cards.classList.toggle('discover-grid',view==='discover');
+  renderActivity();
 
   const focusedFilter = filters.contains(document.activeElement);
   filters.replaceChildren();
@@ -172,6 +174,7 @@ function render() {
     const reset = document.createElement('button');
     reset.textContent = view === 'private' && shots.length === 0 ? 'Create your first Shot' : 'Clear filters';
     reset.addEventListener('click', () => {
+      findingBest = false;
       if (view === 'private' && shots.length === 0) { openEditor(); return; }
       search.value = '';
       activeCategory = '';
@@ -194,7 +197,7 @@ function renderRecommendation(shots) {
   evidence.setAttribute('role', 'status');
   heading.textContent = best ? 'Best match' : 'No clear match';
   evidence.textContent = best
-    ? 'Matched task terms: ' + best.matches.join(', ') + '.'
+    ? 'Matched to your task. Review or personalise before opening.'
     : 'Try a shorter task or browse the Shots below.';
   recommendation.append(heading, evidence);
   if (best) recommendation.append(makeCard(best.shot));
@@ -217,12 +220,17 @@ function openShot(shot, trigger) {
   document.querySelector('#detail-title').textContent = shot.title;
   document.querySelector('#detail-category').textContent = shot.category;
   document.querySelector('#detail-description').textContent = shot.description;
-  promptText.textContent = shot.content;
+  promptText.value = shot.content;
+  document.querySelector('#prompt-preview').open = false;
+  setupPersonalization(shot);
+  lastPersonalized='';
+  updateLaunch();
+  updateFavorite();
   const personal = isPrivateShot(shot);
   saveCopy.hidden = personal;
   editShot.hidden = !personal;
   deleteShot.hidden = !personal;
-  submitCopy.hidden = !personal || !communityEnabled;
+  submitCopy.hidden = !personal || !communitySubmissionsEnabled;
   const shared = isPublishedShot(shot);
   shareShot.hidden = !(shared || builtInIds.has(shot.id));
   withdrawShot.hidden = !ownedShotRecords.has(shot) || !['pending', 'published'].includes(shot.status);
@@ -240,24 +248,131 @@ function openShot(shot, trigger) {
   promptText.scrollTop = 0;
 }
 
-document.querySelector('#copy').addEventListener('click', async () => {
-  const shot = currentShot;
+// Browser-only interaction state. Store only curated IDs, not prompt contents.
+const favoriteButton = document.querySelector('#favorite-shot');
+const launchChat = document.querySelector('#launch-chat');
+const launchNote = document.querySelector('#launch-note');
+const personalPanel = document.querySelector('#personalize-panel');
+const personalFields = document.querySelector('#personalize-fields');
+let activeFields = [], activeInputs = [];
+const activityKeys = { favorites: 'one-shot.favorites.v1', recent: 'one-shot.recent.v1' };
+function activity(kind) {
   try {
-    await navigator.clipboard.writeText(shot.content);
-    if (currentShot === shot && detail.open) copyStatus.textContent = 'Copied to clipboard.';
-    if (communityEnabled && account && (isPublishedShot(shot) || builtInIds.has(shot.id))) {
-      void api('/api/shots/' + encodeURIComponent(shot.id) + '/copy', {method: 'POST'}).catch(() => {});
-    }
-  } catch {
-    if (currentShot !== shot || !detail.open) return;
-    const range = document.createRange();
-    range.selectNodeContents(promptText);
-    const selection = window.getSelection();
-    promptText.focus();
-    selection.removeAllRanges();
-    selection.addRange(range);
-    copyStatus.textContent = 'Prompt selected. Use your device’s Copy command.';
+    const data = JSON.parse(localStorage.getItem(activityKeys[kind]) || '[]');
+    return Array.isArray(data) ? [...new Set(data.filter(id=>typeof id==='string'&&builtInIds.has(id)))].slice(0,20) : [];
+  } catch { return []; }
+}
+function writeActivity(kind, ids) {
+  try { localStorage.setItem(activityKeys[kind],JSON.stringify(ids.slice(0,20))); return true; }
+  catch { return false; }
+}
+function renderActivity() {
+  const panel=document.querySelector('#personal-activity');
+  if(view!=='private'){ panel.hidden=true; return; }
+  for(const [kind, sectionId, listId] of [['favorites','favorites-section','favorite-list'],['recent','recent-section','recent-list']]){
+    const items=activity(kind);
+    const section=document.querySelector('#'+sectionId), list=document.querySelector('#'+listId);
+    section.hidden=!items.length;
+    list.replaceChildren(...items.map(id=>{
+      const shot=builtInShots.find(item=>item.id===id);
+      const button=document.createElement('button');
+      button.type='button';button.className='activity-button';button.textContent=shot.title;
+      button.addEventListener('click',()=>openShot(shot,button));return button;
+    }));
   }
+  panel.hidden=activity('favorites').length===0&&activity('recent').length===0;
+}
+function updateFavorite(){
+  favoriteButton.hidden=!currentShot||!builtInIds.has(currentShot.id);
+  const saved=!!currentShot&&activity('favorites').includes(currentShot.id);
+  favoriteButton.textContent=saved?'Remove favourite':'Save favourite';
+  favoriteButton.setAttribute('aria-pressed',String(saved));
+}
+favoriteButton.addEventListener('click',()=>{
+  if(!currentShot||!builtInIds.has(currentShot.id))return;
+  const ids=activity('favorites'),id=currentShot.id;
+  if(!writeActivity('favorites',ids.includes(id)?ids.filter(x=>x!==id):[id,...ids])){
+    launchNote.textContent='Local storage is unavailable. Favourite not saved.';return;
+  }
+  updateFavorite();
+});
+function recordUse(shot){
+  if(!shot||!builtInIds.has(shot.id))return;
+  writeActivity('recent',[shot.id,...activity('recent').filter(id=>id!==shot.id)]);
+}
+function setupPersonalization(shot){
+  activeFields=builtInIds.has(shot.id)?workflowFields(shot.id):[];
+  activeInputs=[];personalFields.replaceChildren();
+  personalPanel.hidden=!activeFields.length;
+  for(const field of activeFields){
+    const label=document.createElement('label');label.textContent=field.label;
+    const input=document.createElement(field.multiline?'textarea':'input');
+    input.maxLength=2000;input.placeholder=field.hint;input.autocomplete='off';
+    if(field.multiline)input.rows=2;
+    label.append(input);personalFields.append(label);activeInputs.push(input);
+    input.addEventListener('input',()=>{
+      if(promptText.value===currentShot.content||promptText.value===lastPersonalized){
+        lastPersonalized=personalizePrompt(currentShot.content,activeFields,activeInputs.map(control=>control.value));
+        promptText.value=lastPersonalized;updateLaunch();
+      }else launchNote.textContent='Your prompt has manual edits. Apply details to update it, or keep your edited prompt.';
+    });
+  }
+}
+function updateLaunch(){
+  if(!currentShot)return;
+  const original=builtInShots.find(s=>s.id===currentShot.id);
+  // Only an authentic built-in record is trusted; imported/private content never enters a URL.
+  const trusted=builtInIds.has(currentShot.id)&&!publicShotRecords.has(currentShot)?original?.content:undefined;
+  const mode=chatLaunch(promptText.value,trusted);
+  launchChat.href=mode.href;
+  launchChat.textContent=mode.copy?'Copy & open ChatGPT ↗':'Open in ChatGPT ↗';
+  launchNote.textContent=mode.copy?'Opens a new tab. Paste the copied prompt into ChatGPT.':'Opens ChatGPT with the public template where supported. Copy manually if it is not filled.';
+}
+function applyDetails(){
+  if(!currentShot||!activeFields.length)return;
+  const personalized=personalizePrompt(currentShot.content,activeFields,activeInputs.map(input=>input.value));
+  // Preview edits are not silently overwritten by form changes.
+  if(promptText.value!==currentShot.content&&promptText.value!==lastPersonalized&&!window.confirm('Replace your current prompt edits with these details?'))return;
+  promptText.value=personalized;lastPersonalized=personalized;
+  updateLaunch();launchNote.textContent='Details applied. Review your prompt or open ChatGPT.';
+}
+let lastPersonalized='';
+document.querySelector('#apply-details').addEventListener('click',applyDetails);
+document.querySelector('#reset-details').addEventListener('click',()=>{
+  if(!currentShot)return;
+  if(promptText.value!==currentShot.content&&!window.confirm('Reset the current prompt and remove your entered details?'))return;
+  activeInputs.forEach(input=>input.value='');promptText.value=currentShot.content;lastPersonalized='';updateLaunch();
+});
+promptText.addEventListener('input',updateLaunch);
+function selectPrompt(message){
+  document.querySelector('#prompt-preview').open=true;
+  promptText.focus();promptText.select();launchNote.textContent=message;
+}
+async function copyCurrent(shot){
+  const content=promptText.value;
+  if(!content.trim()){launchNote.textContent='Enter a prompt first.';return false;}
+  try{
+    await navigator.clipboard.writeText(content);
+    if(currentShot===shot&&detail.open){copyStatus.textContent='Copied to clipboard.';launchNote.textContent='Copied to clipboard.';}
+    recordUse(shot);
+    if(communityEnabled&&account&&(isPublishedShot(shot)||builtInIds.has(shot.id))){
+      void api('/api/shots/'+encodeURIComponent(shot.id)+'/copy',{method:'POST'}).catch(()=>{});
+    }
+    return true;
+  }catch{
+    if(currentShot===shot&&detail.open)selectPrompt('Clipboard access failed. Use your device’s Copy command.');
+    return false;
+  }
+}
+document.querySelector('#copy').addEventListener('click',()=>void copyCurrent(currentShot));
+launchChat.addEventListener('click',event=>{
+  if(!currentShot||!promptText.value.trim()){event.preventDefault();launchNote.textContent='Enter a prompt first.';return;}
+  const original=builtInShots.find(s=>s.id===currentShot.id);
+  const mode=chatLaunch(promptText.value,publicShotRecords.has(currentShot)?undefined:original?.content);
+  if(mode.copy){
+    // Clipboard write is initiated synchronously by the click. The anchor opens a fixed URL.
+    void copyCurrent(currentShot);
+  }else recordUse(currentShot);
 });
 
 function openEditor(source, edit = false) {
@@ -282,10 +397,10 @@ for (const button of document.querySelectorAll('[data-new]')) {
 }
 
 saveCopy.addEventListener('click', () => {
-  if (currentShot && !isPrivateShot(currentShot)) openEditor(currentShot);
+  if (currentShot && !isPrivateShot(currentShot)) openEditor({...currentShot,content:promptText.value});
 });
 editShot.addEventListener('click', () => {
-  if (currentShot && isPrivateShot(currentShot)) openEditor(currentShot, true);
+  if (currentShot && isPrivateShot(currentShot)) openEditor({...currentShot,content:promptText.value}, true);
 });
 deleteShot.addEventListener('click', () => {
   if (!currentShot || !isPrivateShot(currentShot)) return;
@@ -343,7 +458,10 @@ for (const button of document.querySelectorAll('[data-close]')) {
   });
 }
 detail.addEventListener('close', () => {
+  if(detail.open)return;
   clearPublicUrl();
+  personalFields.replaceChildren();activeFields=[];activeInputs=[];promptText.value='';launchChat.href='https://chatgpt.com/';
+  if(view==='private')renderActivity();
   if (!publish.open && !submissionDialog.open && focusReturn?.isConnected) focusReturn.focus();
 });
 
@@ -406,8 +524,8 @@ document.addEventListener('keydown', event => {
 });
 
 
-// Public services are isolated from the local-only library. Only explicit form actions
-// send draft fields. No recovery credential or public/private prompt is placed in URLs.
+// Public services are isolated from local-only library. Only explicit form actions
+// send draft fields to One Shot. User-entered or private prompts never enter URLs.
 async function api(path, {method = 'GET', data} = {}) {
   const options = { method, mode: 'same-origin', referrerPolicy: 'strict-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store',
     headers: { Accept: 'application/json' } };
@@ -509,12 +627,13 @@ async function loadCommunity() {
     if (!Array.isArray(data.shots)) throw new Error('Invalid response');
     const seen = new Set();
     communityShots = data.shots.map(shot => publicShot(shot, mine)).filter(shot => {
-      if (!shot || seen.has(shot.id)) return false;
+      if (!shot || (!mine && builtInIds.has(shot.id)) || seen.has(shot.id)) return false;
       seen.add(shot.id);
       return true;
     });
     communityStatus.textContent = mine && submissionNotice ? submissionNotice : mine && !communityShots.length
-      ? (communityEnabled ? 'No submissions yet. Use Submit a Shot to contribute.' : 'No submissions yet. Registration and contributions are paused.')
+      ? (communitySubmissionsEnabled ? 'No submissions yet. Use Submit a Shot to contribute.' : 'No submissions yet. New contributions are paused.')
+      : !mine && !communityShots.length ? 'No approved community Shots yet. Explore the curated library in Discover.'
       : sort === 'trending' && !communityShots.some(shot => shot.copyCount > 0)
         ? 'No public copy activity yet. Rankings will update when signed-in users copy Shots.'
         : '';
@@ -691,10 +810,10 @@ const authChallenge = document.querySelector('#auth-challenge');
 const turnstileStatus = document.querySelector('#turnstile-status');
 const accountMaintenance = document.querySelector('#account-maintenance');
 function updateOnboarding() {
-  communityMaintenance.hidden = communityEnabled;
-  submitPublic.disabled = !communityEnabled;
+  communityMaintenance.hidden = communitySubmissionsEnabled;
+  submitPublic.disabled = !communitySubmissionsEnabled;
   if (currentShot) {
-    submitCopy.hidden = !communityEnabled || !isPrivateShot(currentShot);
+    submitCopy.hidden = !communitySubmissionsEnabled || !isPrivateShot(currentShot);
   }
   accountMaintenance.hidden = communityEnabled && Boolean(turnstileSiteKey);
   accountMaintenance.textContent = !turnstileSiteKey
@@ -788,6 +907,7 @@ async function refreshProviders() {
     if (request !== providerRequest) return;
     availableProviders = Array.isArray(result.providers) ? result.providers.filter(p => ['google','github'].includes(p)) : [];
     communityEnabled = result.communityEnabled === true;
+    communitySubmissionsEnabled = communityEnabled && result.communitySubmissionsEnabled === true;
     emailAuthEnabled = result.emailAuthEnabled === true;
     emailInviteRequired = result.emailInviteRequired === true;
     const nextKey = typeof result.turnstileSiteKey === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(result.turnstileSiteKey) ? result.turnstileSiteKey : null;
@@ -799,6 +919,7 @@ async function refreshProviders() {
     emailAuthEnabled = false;
     emailInviteRequired = false;
     communityEnabled = false;
+    communitySubmissionsEnabled = false;
     clearAuthWidget();
     turnstileSiteKey = null;
   }
@@ -942,7 +1063,7 @@ function resetReview() {
   reviewStatus.textContent = '';
 }
 function openSubmission(source) {
-  if (!communityEnabled) return;
+  if (!communitySubmissionsEnabled) return;
   if (!account) {
     openAccount('Sign in or create an account before submitting a public Shot.');
     return;
@@ -960,7 +1081,7 @@ function openSubmission(source) {
 }
 document.querySelector('#submit-public').addEventListener('click', () => openSubmission());
 submitCopy.addEventListener('click', () => {
-  if (!communityEnabled || !currentShot || !isPrivateShot(currentShot)) return;
+  if (!communitySubmissionsEnabled || !currentShot || !isPrivateShot(currentShot)) return;
   // Explicit copy into a separate form only; this action makes no network request.
   if (!account) {
     detail.close();
@@ -1103,7 +1224,7 @@ function displayReview(result, reviewedDraft) {
 }
 document.querySelector('#request-review').addEventListener('click', async () => {
   if (submissionBusy) return;
-  if (!communityEnabled) { reviewStatus.textContent = 'Community review is paused.'; return; }
+  if (!communitySubmissionsEnabled) { reviewStatus.textContent = 'Community review is paused.'; return; }
   if (!reviewConsent.checked) {
     reviewStatus.textContent = 'Confirm AI review consent before sending the draft.';
     reviewConsent.focus();
@@ -1125,7 +1246,7 @@ document.querySelector('#request-review').addEventListener('click', async () => 
 submissionForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (submissionBusy) return;
-  if (!communityEnabled) { submissionStatus.textContent = 'Community submissions are paused.'; return; }
+  if (!communitySubmissionsEnabled) { submissionStatus.textContent = 'Community submissions are paused.'; return; }
   const draft = readSubmission();
   if (!draft || !publicationConsent.checked || !checkDraftPrivacy(draft, submissionStatus)) return;
   if (!window.confirm('Submit this exact draft for moderation and possible public publication under your username?')) return;

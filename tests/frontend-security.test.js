@@ -24,7 +24,8 @@ test('registration and community contribution controls are fail-closed before co
   assert.match(html, /<div[^>]+id="social-login"[^>]+hidden/);
   assert.match(app, /let communityEnabled = false/);
   assert.match(app, /let turnstileSiteKey = null/);
-  assert.match(app, /if \(!communityEnabled\).*return/);
+  assert.match(app, /let communitySubmissionsEnabled = false/);
+  assert.match(app, /if \(!communitySubmissionsEnabled\).*return/);
 });
 
 test('Turnstile is scoped to the verified Cloudflare widget source and tokens are carried in POST bodies', () => {

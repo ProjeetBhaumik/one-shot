@@ -128,6 +128,7 @@ async function api(request, env, url) {
   const enabled=communityOpen(env);
   if(path==='/api/auth/providers'&&method==='GET') return json({
     providers:socialProviders(env),legacySignup:false,communityEnabled:enabled,turnstileSiteKey:turnstileSiteKey(env),
+    communitySubmissionsEnabled:enabled&&env.COMMUNITY_SUBMISSIONS_ENABLED==='true',
     emailAuthEnabled:enabled&&emailAuthReady(env),
     emailInviteRequired:enabled&&emailAuthReady(env)&&env.COMMUNITY_ACCESS==='private-test',
     accessMode:enabled?env.COMMUNITY_ACCESS:'closed',privateTestConfigured:env.COMMUNITY_ACCESS==='private-test'&&validAccessMode(env,socialProviders(env))
@@ -236,6 +237,7 @@ async function api(request, env, url) {
     return clearSession();
   }
   if(method==='POST' && (path==='/api/review'||path==='/api/shots')) {
+    if(env.COMMUNITY_SUBMISSIONS_ENABLED!=='true') return error('New community submissions are currently paused.',503);
     const input=await body(request);
     if (!input || input.consent!==true) return error('Explicit consent is required.',400);
     let submission;

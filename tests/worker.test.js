@@ -25,7 +25,7 @@ function fixture() {
     }
   };
   let aiCalls=0;
-  const env={DB,COMMUNITY_ENABLED:'true',COMMUNITY_ACCESS:'public',RATE_LIMIT_SECRET:'synthetic-test-only-credential-not-real',
+  const env={DB,COMMUNITY_ENABLED:'true',COMMUNITY_SUBMISSIONS_ENABLED:'true',COMMUNITY_ACCESS:'public',RATE_LIMIT_SECRET:'synthetic-test-only-credential-not-real',
     SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_test_only',
     SUPABASE_SITE_ORIGIN:'https://one-shot.example',TURNSTILE_SITE_KEY:'synthetic_site_key',
     TURNSTILE_SECRET_KEY:'synthetic-secret-not-real',AI:{run:async()=>{aiCalls++;return {response:{score:80,summary:'A clear task.',suggestions:[{
@@ -82,7 +82,7 @@ test('origin and review quotas enforce boundaries',async()=>{
 test('build allowlists only browser assets',async()=>{
   execFileSync(process.execPath,['scripts/build.mjs'],{cwd:new URL('../',import.meta.url)});
   assert.deepEqual((await readdir(new URL('../dist/',import.meta.url))).sort(),
-    ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css'].sort());
+    ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css','shot-workflows.js'].sort());
 });
 
 test('read-only mode defaults closed; missing secrets cannot enable registration',async()=>{
@@ -267,4 +267,18 @@ test('private testing gains bounded retry headroom, without changing public quot
   assert.equal(capped.status,429);
   assert.equal((await capped.json()).reason,'review_account_limit');
   assert.equal(f.calls(),5);
+});
+
+
+test('submissions and AI reviews are independently fail-closed without disabling sign-in or browsing',async()=>{
+  const f=fixture();const a=await f.account('sample_a');
+  delete f.env.COMMUNITY_SUBMISSIONS_ENABLED;
+  const config=await (await f.call('/api/auth/providers')).json();
+  assert.equal(config.communityEnabled,true);
+  assert.equal(config.communitySubmissionsEnabled,false);
+  assert.equal((await f.call('/api/me','GET',undefined,a)).status,200);
+  assert.equal((await f.call('/api/shots')).status,200);
+  assert.equal((await f.call('/api/shots','POST',prompt,a)).status,503);
+  assert.equal((await f.call('/api/review','POST',prompt,a)).status,503);
+  assert.equal(f.calls(),0);
 });

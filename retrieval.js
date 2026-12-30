@@ -11,6 +11,18 @@ const equivalents = [
   ['summarize', 'summarise', 'summary', 'summarizing', 'summarising'],
   ['review', 'reviewing', 'critique', 'feedback'],
   ['debug', 'debugging', 'troubleshoot', 'troubleshooting'],
+  ['holiday','holidays','vacation','vacations','trip','trips','travel','getaway'],
+  ['flight','flights','airfare'],
+  ['hotel','hotels','accommodation','accommodations'],
+  ['job','jobs','vacancy','vacancies','employment','roles'],
+  ['cv','cvs','resume','resumes','résumé'],
+  ['buy','buying','purchase','purchasing','shopping','shop'],
+  ['product','products','item','items'],
+  ['deal','deals','discount','discounts','bargain'],
+  ['homework','assignment','exercise','exercises'],
+  ['meeting','meetings'],
+  ['meal','meals','dinner','cook','cooking'],
+  ['budget','cost','affordable','cheap','cheaper','price','prices'],
 ];
 const vocabulary = new Map(equivalents.flatMap(group => group.map(word => [word, group[0]])));
 
@@ -42,6 +54,10 @@ export function rankShots(query, shots) {
     return { shot, matches, score };
   }).filter(result => {
     const minimumCoverage = Math.min(terms.length, Math.max(2, Math.ceil(terms.length / 2)));
-    return result.score >= 2 && result.matches.length >= minimumCoverage;
-  }).sort((a, b) => b.matches.length - a.matches.length || b.score - a.score);
+    // A clear task phrase in title/description is stronger evidence than generic
+    // words appearing throughout a long prompt. Allow a partial match for verbose queries.
+    const main=new Set(words(result.shot.title+' '+result.shot.description).map(term=>term.key));
+    const topical=terms.filter(term=>main.has(term.key)).length;
+    return result.score >= 2 && (result.matches.length >= minimumCoverage || (topical>=2&&result.score>=8));
+  }).sort((a, b) => b.score - a.score || b.matches.length - a.matches.length);
 }
