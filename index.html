@@ -17,6 +17,7 @@
     <nav aria-label="Main navigation">
       <button class="nav-tab" type="button" id="discover-tab" aria-pressed="true">Discover</button>
       <button class="nav-tab" type="button" id="community-tab" aria-pressed="false">Community</button>
+      <button class="nav-tab" type="button" id="workspace-button">Workspace</button>
       <button class="nav-tab" type="button" id="private-tab" aria-pressed="false">My Shots</button>
       <button class="nav-tab" type="button" id="account-button">Account</button>
       <button class="button primary" data-new><span aria-hidden="true">+</span> New Shot</button>
@@ -81,7 +82,7 @@
       <li><strong>Make it yours</strong><span>Add your budget, preferences and requirements. Review the prepared prompt.</span></li>
       <li><strong>Run it in your AI</strong><span>Choose ChatGPT, Claude or Gemini. Copy and open, then paste if needed. Check the results before acting.</span></li>
     </ol>
-    <p class="privacy-note">Save your own Shots and selected workflow setups for next time, only in this browser.</p>
+    <p class="privacy-note">Save your setups and bring AI results back into Workspace to track and compare them. All saved workspace data stays in this browser.</p>
     <div class="dialog-actions"><button class="button primary" type="button" id="welcome-start" autofocus>Start exploring</button><button class="text-button" type="button" data-close>Skip</button></div>
   </div>
 </dialog>
@@ -90,7 +91,7 @@
     <button class="close" type="button" data-close aria-label="Close privacy information">×</button>
     <h2 id="privacy-title">Privacy &amp; data</h2>
     <h3>Your private Shots</h3>
-    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites, recent curated Shot IDs, your selected AI assistant and up to five previous saved versions of each private Shot are stored locally. Saved workflow setups store the details you explicitly save in this browser, separately from private Shot backups. Remove a setup from its workflow. Avoid sensitive information. Previous versions may include information removed from the current prompt; clear version history or delete the Shot to remove these local copies. Backups include previous versions. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
+    <p>Private prompts are stored in this browser. They are not uploaded or shared automatically, do not sync across devices, and are not encrypted against other people who can access the same browser. Export backups before clearing site data. Favourites, recent curated Shot IDs, your selected AI assistant and up to five previous saved versions of each private Shot are stored locally. Saved workflow setups and Workspace records are stored only in this browser, are not encrypted or synced, and use separate local backups. Workspace imports are user-initiated and not independently verified. Export and remove entries from Workspace; any job tracker context is included in an AI prompt only if you explicitly select it. Remove a setup from its workflow. Avoid sensitive information. Previous versions may include information removed from the current prompt; clear version history or delete the Shot to remove these local copies. Backups include previous versions. Personalised prompts are never placed in launch URLs; the copy-and-open button transfers them to your clipboard for manual pasting.</p>
     <h3>Accounts and public submissions</h3>
     <p>Supabase and your chosen sign-in provider handle authentication. One Shot stores a derived account identifier, public username and local session records, not your provider password, email or access tokens. Your username and approved submissions are public; pending submissions are visible to you and authorised operators. Withdraw or delete your own submissions in My submissions.</p>
     <h3>AI review</h3>
@@ -99,6 +100,45 @@
     <p>Cloudflare provides hosting and bot protection. One Shot uses time-limited, non-raw network fingerprints for abuse limits. Signed-in public copy events contribute to seven-day trends; private copies are never counted. Unapproved drafts are removed after 90 days and withdrawn drafts after 30 days by scheduled cleanup.</p>
     <h3>Deletion</h3>
     <p>Deleting your One Shot account removes active local account records, submissions and sessions. It does not delete your external authentication identity, your browser-local private library, third-party copies or backups that remain within their retention periods. A short-lived hashed-ID record prevents stale logins and is pruned by daily cleanup.</p>
+  </div>
+</dialog>
+<dialog id="workspace-dialog" aria-labelledby="workspace-title">
+  <div class="dialog-inner">
+    <button class="close" type="button" id="workspace-close" aria-label="Close workspace">×</button>
+    <h2 id="workspace-title">Your workspace</h2>
+    <p class="muted">Keep track of your research, applications and reviews. Private to this browser; not synced or encrypted.</p>
+    <div id="workspace-tabs" class="filters" role="group" aria-label="Workspace type"></div>
+    <div class="workspace-heading"><h3 id="workspace-kind-title"></h3><p id="workspace-count" class="muted" role="status"></p></div>
+    <div class="dialog-actions workspace-toolbar"><button type="button" class="button primary" id="workspace-run">Run workflow</button><button type="button" class="button secondary" id="workspace-add">Add entry</button><button type="button" class="button secondary" id="workspace-import">Import AI results</button></div>
+    <p id="workspace-status" role="status"></p>
+    <form id="workspace-editor" method="post" action="about:blank" hidden>
+      <h3 id="workspace-edit-title">Add an entry</h3>
+      <div class="workspace-fields">
+        <label><span id="workspace-label-title">Title</span><input name="title" maxlength="180" required></label>
+        <label><span id="workspace-label-source">Source</span><input name="source" maxlength="150"></label>
+        <label><span id="workspace-label-location">Details</span><input name="location" maxlength="250"></label>
+        <label><span id="workspace-label-cost">Cost</span><input name="cost" maxlength="120"></label>
+        <label><span id="workspace-label-reference">Reference</span><input name="reference" maxlength="120"></label>
+        <label>Status<select name="status"></select></label>
+        <label>Checked date (optional)<input name="checkedOn" type="date"></label>
+        <label class="workspace-wide">Public source link (optional)<input name="url" type="url" maxlength="1600" placeholder="https://"></label>
+        <label class="workspace-wide">Evidence, caveats and next steps<textarea name="notes" maxlength="3000" rows="3"></textarea></label>
+      </div>
+      <p class="privacy-note">Avoid private identifiers, passwords and confidential details. Only add public links.</p>
+      <p id="workspace-editor-status" role="status"></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">Save entry</button><button type="button" class="button secondary" id="workspace-editor-cancel">Cancel</button></div>
+    </form>
+    <section id="workspace-import-panel" hidden>
+      <h3>Import structured AI results</h3>
+      <p class="muted">Run a workflow with importable results enabled, then paste the JSON array the AI provides. Review it before saving. Imported entries are marked Saved, never Applied or Purchased.</p>
+      <label>JSON results<textarea id="workspace-import-text" maxlength="200000" rows="5" spellcheck="false" placeholder="Paste the JSON array here"></textarea></label>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="workspace-preview">Preview import</button><button type="button" class="button primary" id="workspace-import-confirm" disabled>Save entries</button><button type="button" class="text-button" id="workspace-import-cancel">Cancel</button></div>
+      <p id="workspace-import-status" role="status"></p><ul id="workspace-import-preview" class="workspace-import-preview"></ul>
+    </section>
+    <div class="workspace-filters"><label>Filter entries<input id="workspace-filter" type="search" placeholder="Search saved entries"></label><label>Status<select id="workspace-status-filter"></select></label></div>
+    <div id="workspace-list" class="workspace-list"></div>
+    <section id="workspace-compare" hidden></section>
+    <div class="dialog-actions workspace-backups"><button type="button" id="workspace-export" class="text-button">Export workspace backup</button><button type="button" id="workspace-restore" class="text-button">Restore backup</button><input type="file" id="workspace-backup-file" accept="application/json,.json" hidden></div>
   </div>
 </dialog>
 <dialog id="detail" aria-labelledby="detail-title">
@@ -118,6 +158,12 @@
         <p id="setup-status" role="status"></p>
       </div>
       <div class="dialog-actions"><button class="button secondary" id="apply-details" type="button">Apply details</button><button class="button secondary" id="reset-details" type="button">Reset details and prompt</button></div>
+    </section>
+    <section id="workspace-run-options" class="workspace-run-options" hidden>
+      <label class="workspace-checkbox"><input id="workspace-export-results" type="checkbox" checked><span>Ask AI for importable results</span></label>
+      <label id="workspace-tracker-option" class="workspace-checkbox" hidden><input id="workspace-include-tracker" type="checkbox"><span>Include my tracked jobs to avoid duplicates</span></label>
+      <p id="workspace-context-note" class="privacy-note"></p>
+      <button class="text-button" type="button" id="workspace-from-shot">Open workspace</button>
     </section>
     <label class="assistant-picker">Open with<select id="assistant-select"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
     <div class="launch-actions">

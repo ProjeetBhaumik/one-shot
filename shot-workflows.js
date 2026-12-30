@@ -93,6 +93,7 @@ const flagship = new Map([
   ['job-search-agent', ['Verify each vacancy on a live employer page and check its apply link.', 'Check mandatory requirements, location, start date and salary evidence.', 'Check against previous applications and keep unverified leads separate.']],
   ['shopping-research-agent', ['Check the exact variant, current stock and all-in price including delivery.', 'Compare with at least one credible alternative, not just advertised discounts.', 'Verify return policy, warranty and seller before buying.']],
   ['holiday-finder', ['Check exact dates, travellers, room and flight availability.', 'Check total cost including baggage, transfers, taxes and other required fees.', 'Verify booking terms and entry requirements with current authoritative sources.']],
+  ['cv-review-ats-audit', ['Check each claim against the original CV and do not invent achievements.', 'Check role-specific evidence and parsing risks; treat any score as an estimate.', 'Prioritise changes and compare the revised CV against the same criteria.']],
 ]);
 export const flagshipIds = Object.freeze([...flagship.keys()]);
 export const setupKey = 'one-shot.workflow-setups.v1';

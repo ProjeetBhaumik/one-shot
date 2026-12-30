@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,safeRecordUrl,maxRecords} from '../workspace.js';
+import {chatLaunch} from '../shot-workflows.js';
+const now='2026-01-01T00:00:00.000Z';
+const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
+const store=()=>{const map=new Map();return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value)};};
+test('four supported workflows roundtrip through local storage with independent statuses',()=>{
+  const storage=store();const records=workspaceKinds.map((kind,i)=>makeRecord(kind,{title:'Example '+i,source:'Example',status:workspaceConfig(kind).statuses.at(-1)},'id-'+i,now));
+  assert.deepEqual(readWorkspace(storage),[]);writeWorkspace(storage,records);
+  assert.deepEqual(readWorkspace(storage),records);
+  for(const kind of workspaceKinds)assert.equal(workspaceKind(workspaceConfig(kind).shot),kind);
+  assert.equal(workspaceKind('unknown'),null);
+  assert.throws(()=>makeRecord('jobs',{title:'Example'},'id',now),/company/);
+});
+test('AI imports validate fields, reject unsafe links and always mark records Saved',()=>{
+  const [record]=parseAIRecords('jobs','```json\n[{"title":"Role","source":"Company","status":"Applied","checkedOn":"2026-01-01"}]\n```');
+  assert.equal(record.status,'Saved');assert.equal(record.checkedOn,'2026-01-01');
+  assert.deepEqual(parseAIRecords('jobs','[]'),[]);
+  for(const data of ['[{}]','{}','[{"title":"x","source":"example","checkedOn":"2026-02-30"}]','[{"title":"x","source":"example","url":"javascript:alert(1)"}]','[{"title":"x","source":"example","notes":1}]'])assert.throws(()=>parseAIRecords('jobs',data));
+  for(const url of ['http://example.com','https://user:pass@example.com','https://example.com/?token=abc','https://example.com/#access_token=abc','https://example.com/?X-Amz-Signature=abc'])assert.throws(()=>safeRecordUrl(url));
+  assert.equal(safeRecordUrl('https://example.com/job?id=123'),'https://example.com/job?id=123');
+});
+test('duplicates do not overwrite records or collapse distinct vacancies',()=>{
+  const original=job('one',{status:'Applied'});
+  const duplicate=job('two',{title:'Different title'});
+  const distinct=job('three',{reference:'role-2'});
+  assert.equal(possibleDuplicate(original,duplicate),true);
+  assert.equal(possibleDuplicate(original,distinct),false);
+  assert.deepEqual(planImport([original],[duplicate,distinct,distinct]),{added:[distinct],duplicates:[{item:duplicate,match:original},{item:distinct,match:distinct}]});
+  assert.equal(original.status,'Applied');
+});
+test('edits reject a stale record and backup restores merge without overwriting',()=>{
+  const original=job('one');const edited=updateRecord([original],original,{...original,status:'Interview'},now)[0];
+  assert.equal(edited.status,'Interview');assert.throws(()=>updateRecord([edited],original,original,now),/changed/);
+  const backup=backupWorkspace([original,job('two',{reference:'role-2'})]);
+  assert.deepEqual(restoreWorkspace([edited],backup),{records:[edited,job('two',{reference:'role-2'})],added:1,skipped:1});
+  const storage=store();storage.setItem(workspaceKey,'broken');assert.throws(()=>readWorkspace(storage));assert.equal(storage.getItem(workspaceKey),'broken');
+  assert.throws(()=>writeWorkspace(storage,Array.from({length:maxRecords+1},(_,i)=>job('x-'+i))),/limit/);
+});
+test('tracker context is opt-in, bounded, and excludes private fields from AI prompts and launch URLs',()=>{
+  const records=Array.from({length:105},(_,i)=>job('id-'+i,{notes:'CONFIDENTIAL_NOTES',cost:'PRIVATE_SALARY',url:'https://example.com/private'}));
+  assert.equal(jobSearchContext(records).length,100);
+  const base='Find jobs';assert.equal(workspacePrompt(base,'jobs'),base);
+  const formatted=workspacePrompt(base,'jobs',{format:true});assert.match(formatted,/ONE SHOT RESULT EXPORT/);assert.doesNotMatch(formatted,/Example company/);
+  const personal=workspacePrompt(base,'jobs',{format:true,tracker:records});
+  assert.match(personal,/Example company/);assert.doesNotMatch(personal,/CONFIDENTIAL_NOTES|PRIVATE_SALARY|example\.com\/private/);
+  assert.equal(chatLaunch(personal,base).href,'https://chatgpt.com/');
+  assert.doesNotMatch(workspacePrompt(base,'shopping',{tracker:records}),/Example company/);
+});
+test('workspace UI uses existing HTML controls and no network or HTML injection APIs',async()=>{
+  const ui=await readFile(new URL('../workspace-ui.js',import.meta.url),'utf8');
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  for(const m of ui.matchAll(/byId\('([^']+)'\)/g))assert.ok(html.includes('id="'+m[1]+'"'),m[1]);
+  assert.doesNotMatch(ui,/\bfetch\(|XMLHttpRequest|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|sendBeacon/);
+});

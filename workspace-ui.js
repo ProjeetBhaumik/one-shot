@@ -1,0 +1,139 @@
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace} from './workspace.js';
+
+export function initWorkspace({runWorkflow}) {
+  const byId=id=>document.getElementById(id);
+  const dialog=byId('workspace-dialog'), tabs=byId('workspace-tabs'), list=byId('workspace-list'), editor=byId('workspace-editor'), importPanel=byId('workspace-import-panel');
+  const notice=byId('workspace-status'), editorNotice=byId('workspace-editor-status'), importNotice=byId('workspace-import-status'), importText=byId('workspace-import-text');
+  const filter=byId('workspace-filter'), statusFilter=byId('workspace-status-filter'), compare=byId('workspace-compare');
+  let kind='jobs', editing=null, pending=null, checked=new Set();
+  const params=()=>workspaceConfig(kind);
+  function element(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
+  function button(text,action,cls='text-button'){const el=element('button',text,cls);el.type='button';el.addEventListener('click',action);return el;}
+  function load(){return readWorkspace(localStorage);}
+  function showError(target,error){target.textContent=error instanceof Error?error.message:'Workspace unavailable.';}
+  function clearEditor(){editing=null;editor.reset();editor.hidden=true;editorNotice.textContent='';}
+  function clearImport(){pending=null;importText.value='';importPanel.hidden=true;importNotice.textContent='';byId('workspace-import-preview').replaceChildren();byId('workspace-import-confirm').disabled=true;}
+  function confirmDiscard(){return (editor.hidden&&importPanel.hidden)||window.confirm('Discard the unsaved workspace form?');}
+  function options(select,values,all=false){select.replaceChildren(...(all?['All statuses',...values]:values).map(value=>new Option(value,all&&value==='All statuses'?'':value)));}
+  function setKind(next){
+    if(!workspaceConfig(next))return;
+    kind=next;checked=new Set();filter.value='';clearEditor();clearImport();notice.textContent='';
+    const c=params();
+    byId('workspace-kind-title').textContent=c.label;
+    byId('workspace-run').textContent=kind==='jobs'?'Find more jobs':kind==='cv'?'Run a CV review':kind==='shopping'?'Research products':'Find holidays';
+    for(const key of ['title','source','location','cost','reference']){
+      byId('workspace-label-'+key).textContent=c[key]??'';
+      editor.elements[key].closest('label').hidden=!c[key];
+    }
+    editor.elements.source.required=kind==='jobs';
+    options(editor.elements.status,c.statuses);options(statusFilter,c.statuses,true);
+    tabs.replaceChildren(...workspaceKinds.map(value=>{
+      const tab=button(workspaceConfig(value).label,()=>{if(value!==kind&&confirmDiscard()){setKind(value);tabs.querySelector('[aria-pressed="true"]').focus();}},'filter');
+      tab.setAttribute('aria-pressed',String(value===kind));return tab;
+    }));
+    render();
+  }
+  function startEdit(record=null){
+    if(!confirmDiscard())return;
+    clearImport();editor.reset();editing=record;
+    for(const field of ['title','source','location','cost','reference','url','checkedOn','notes','status'])editor.elements[field].value=record?.[field]??(field==='status'?'Saved':'');
+    editor.hidden=false;byId('workspace-edit-title').textContent=record?'Edit saved entry':'Add an entry';editorNotice.textContent='';editor.elements.title.focus();
+  }
+  function remove(record){
+    if(!window.confirm('Remove this record from your browser?'))return;
+    try{const latest=load();if(JSON.stringify(latest.find(r=>r.id===record.id))!==JSON.stringify(record))throw new Error('This record changed. Reopen it before deleting.');
+      writeWorkspace(localStorage,latest.filter(r=>r.id!==record.id));checked.delete(record.id);if(editing?.id===record.id)clearEditor();render();notice.textContent='Entry removed.';}
+    catch(error){showError(notice,error);}
+  }
+  function renderComparison(records){
+    const selected=records.filter(r=>checked.has(r.id));compare.hidden=selected.length<2;compare.replaceChildren();
+    if(compare.hidden)return;
+    compare.append(element('h3','Compare selected entries'));
+    const table=element('table',undefined,'workspace-comparison-table'), head=element('thead'), header=element('tr');header.append(element('th','Detail'));
+    selected.forEach(r=>{const th=element('th',r.title);th.scope='col';header.append(th);});head.append(header);table.append(head);
+    const body=element('tbody');const c=params();
+    for(const [key,label] of [['source',c.source],['location',c.location],['cost',c.cost],['status','Status'],['checkedOn','Checked date'],['notes','Evidence and notes']]){
+      if(!label)continue;const row=element('tr');const th=element('th',label);th.scope='row';row.append(th);selected.forEach(r=>row.append(element('td',r[key]||'Not recorded')));body.append(row);
+    }table.append(body);const wrap=element('div',undefined,'workspace-table-wrap');wrap.append(table);compare.append(wrap);
+  }
+  function render(){
+    list.replaceChildren();let records;
+    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;return;}
+    checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
+    const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
+    const visible=records.filter(r=>(!status||r.status===status)&&(!query||[r.title,r.source,r.location,r.notes,r.reference,r.cost].some(value=>value.toLowerCase().includes(query))))
+      .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+    byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
+    if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the JSON results from your AI.','muted'));
+    for(const record of visible){
+      const card=element('article',undefined,'workspace-record');
+      const top=element('div',undefined,'workspace-record-top');top.append(element('h3',record.title),element('span',record.status,'workspace-state'));card.append(top);
+      const meta=[record.source,record.location,record.cost].filter(Boolean).join(' · ');if(meta)card.append(element('p',meta,'workspace-meta'));
+      if(record.reference)card.append(element('p','Reference: '+record.reference,'workspace-meta'));
+      card.append(element('p',record.checkedOn?'Checked date supplied: '+record.checkedOn:'Not independently verified','workspace-meta'));
+      if(record.notes)card.append(element('p',record.notes,'workspace-notes'));
+      const actions=element('div',undefined,'workspace-record-actions');
+      if(record.url){const link=element('a','Open source','text-button');link.href=record.url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}
+      actions.append(button('Edit',()=>startEdit(record)),button('Remove',()=>remove(record)));
+      const label=element('label',undefined,'workspace-select');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=checked.has(record.id);checkbox.setAttribute('aria-label','Compare '+record.title);label.append(checkbox,document.createTextNode('Compare'));
+      checkbox.addEventListener('change',()=>{
+        if(checkbox.checked&&checked.size>=4){checkbox.checked=false;notice.textContent='Compare up to four entries.';return;}
+        if(checkbox.checked)checked.add(record.id);else checked.delete(record.id);renderComparison(records);
+      });actions.append(label);card.append(actions);list.append(card);
+    }
+    renderComparison(records);
+  }
+  editor.addEventListener('submit',event=>{
+    event.preventDefault();editorNotice.textContent='';
+    try{
+      const raw=Object.fromEntries(new FormData(editor));const records=load();
+      const entry=makeRecord(kind,raw,editing?.id??crypto.randomUUID());
+      const duplicate=records.find(r=>r.id!==editing?.id&&possibleDuplicate(r,entry));
+      if(duplicate&&!window.confirm('Possible duplicate: '+duplicate.title+'. Save as a separate entry anyway?'))return;
+      const updated=editing?updateRecord(records,editing,raw):[...records,entry];writeWorkspace(localStorage,updated);
+      clearEditor();render();notice.textContent='Entry saved on this browser.';byId('workspace-add').focus();
+    }catch(error){showError(editorNotice,error);}
+  });
+  byId('workspace-add').addEventListener('click',()=>startEdit());
+  byId('workspace-editor-cancel').addEventListener('click',()=>{clearEditor();byId('workspace-add').focus();});
+  byId('workspace-import').addEventListener('click',()=>{if(!confirmDiscard())return;clearEditor();clearImport();importPanel.hidden=false;importText.focus();});
+  byId('workspace-import-cancel').addEventListener('click',()=>{clearImport();byId('workspace-import').focus();});
+  importText.addEventListener('input',()=>{pending=null;byId('workspace-import-confirm').disabled=true;byId('workspace-import-preview').replaceChildren();importNotice.textContent='';});
+  function previewImport(){
+    pending=null;byId('workspace-import-confirm').disabled=true;const preview=byId('workspace-import-preview');preview.replaceChildren();
+    try{
+      const parsed=parseAIRecords(kind,importText.value);const plan=planImport(load(),parsed);pending={text:importText.value,parsed,plan};
+      importNotice.textContent=plan.added.length+' new, '+plan.duplicates.length+' possible duplicates skipped. Check each entry before saving.';
+      for(const item of plan.added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));preview.append(li);}
+      for(const {item,match} of plan.duplicates)preview.append(element('li','Skipped possible duplicate: '+item.title+' / '+match.title));
+      byId('workspace-import-confirm').disabled=!plan.added.length;
+    }catch(error){showError(importNotice,error);}
+  }
+  byId('workspace-preview').addEventListener('click',previewImport);
+  byId('workspace-import-confirm').addEventListener('click',()=>{
+    if(!pending||pending.text!==importText.value)return;
+    try{
+      const records=load(),plan=planImport(records,pending.parsed);
+      if(JSON.stringify(plan)!==JSON.stringify(pending.plan)){previewImport();importNotice.textContent='Saved records changed. Review the updated preview before importing.';return;}
+      const newRecords=plan.added.map(item=>makeRecord(kind,item,crypto.randomUUID()));writeWorkspace(localStorage,[...records,...newRecords]);
+      clearImport();render();notice.textContent=newRecords.length+' entries saved. '+plan.duplicates.length+' possible duplicates skipped; imported entries are marked Saved.';byId('workspace-import').focus();
+    }catch(error){showError(importNotice,error);}
+  });
+  filter.addEventListener('input',render);statusFilter.addEventListener('change',render);
+  byId('workspace-export').addEventListener('click',()=>{
+    try{const blob=new Blob([backupWorkspace(load())],{type:'application/json'});const url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download='one-shot-workspace-backup.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notice.textContent='Private backup downloaded. Store it safely.';}catch(error){showError(notice,error);}
+  });
+  const backupInput=byId('workspace-backup-file');byId('workspace-restore').addEventListener('click',()=>backupInput.click());
+  backupInput.addEventListener('change',async()=>{
+    try{const file=backupInput.files?.[0];if(!file)return;if(file.size>2000000)throw new Error('Backup exceeds 2 MB.');const text=await file.text();
+      const result=restoreWorkspace(load(),text);if(!window.confirm('Restore '+result.added+' entries? Existing IDs will be skipped.'))return;
+      writeWorkspace(localStorage,result.records);render();notice.textContent=result.added+' restored; '+result.skipped+' existing IDs skipped.';
+    }catch(error){showError(notice,error);}finally{backupInput.value='';}
+  });
+  byId('workspace-run').addEventListener('click',()=>{if(!confirmDiscard())return;const id=params().shot;clearEditor();clearImport();dialog.close();runWorkflow(id);});
+  byId('workspace-close').addEventListener('click',()=>{if(confirmDiscard())dialog.close();});
+  dialog.addEventListener('cancel',event=>{if(!confirmDiscard())event.preventDefault();});
+  dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();list.replaceChildren();compare.replaceChildren();notice.textContent='';});
+  window.addEventListener('storage',event=>{if(dialog.open&&(event.key===workspaceKey||event.key===null))render();});
+  return {open(next=kind){setKind(next);if(!dialog.open)dialog.showModal();}};
+}

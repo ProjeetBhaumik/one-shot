@@ -3,6 +3,8 @@ import { rankShots } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
 import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,readWorkflowSetup,saveWorkflowSetup} from './shot-workflows.js';
+import {workspaceKind,readWorkspace,workspacePrompt} from './workspace.js';
+import {initWorkspace} from './workspace-ui.js';
 import {shouldShowWelcome,rememberWelcome} from './onboarding.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
 
@@ -41,6 +43,8 @@ const publicMeta = document.querySelector('#detail-public-meta');
 const accountDialog = document.querySelector('#account-dialog');
 const privacyDialog = document.querySelector('#privacy-dialog');
 const welcomeDialog = document.querySelector('#welcome-dialog');
+const workspaceDialog = document.querySelector('#workspace-dialog');
+const workspaceButton = document.querySelector('#workspace-button');
 const welcomeButton = document.querySelector('#welcome-button');
 let welcomeOpenedManually = false;
 welcomeButton.addEventListener('click',()=>{welcomeOpenedManually=true;welcomeDialog.showModal();});
@@ -79,7 +83,7 @@ let focusReturn;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const searchPlaceholder = createSearchPlaceholder(search, () =>
   document.hidden || document.activeElement === search || reducedMotion.matches ||
-  detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open);
+  detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open || workspaceDialog.open);
 window.setInterval(() => searchPlaceholder.advance(), 5000);
 
 
@@ -416,7 +420,61 @@ function recordUse(shot){
   if(!shot||!builtInIds.has(shot.id))return;
   writeActivity('recent',[shot.id,...activity('recent').filter(id=>id!==shot.id)]);
 }
+const workspaceOptions=document.querySelector('#workspace-run-options');
+const workspaceFormat=document.querySelector('#workspace-export-results');
+const workspaceTracker=document.querySelector('#workspace-include-tracker');
+const workspaceContextNote=document.querySelector('#workspace-context-note');
+let activeTracker=[];
+function currentWorkspaceKind(shot=currentShot){
+  return shot&&builtInIds.has(shot.id)&&!publicShotRecords.has(shot)?workspaceKind(shot.id):null;
+}
+function preparedPrompt(shot){
+  const base=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value));
+  return workspacePrompt(base,currentWorkspaceKind(shot),{format:workspaceFormat.checked,tracker:workspaceTracker.checked?activeTracker:[]});
+}
+function workspaceNote(){
+  const kind=currentWorkspaceKind();
+  workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the AI’s JSON results into Workspace to compare and track them. ':'')+
+    (kind==='jobs'?(workspaceTracker.checked?'Including up to '+Math.min(activeTracker.length,100)+' tracked jobs. ':'Tracker context is off. ')+
+      'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
+}
+function refreshPreparedPrompt(){
+  lastPersonalized=preparedPrompt(currentShot);promptText.value=lastPersonalized;updateLaunch();workspaceNote();
+}
+function configureWorkspace(shot){
+  const kind=currentWorkspaceKind(shot);
+  activeTracker=[];workspaceFormat.checked=true;workspaceTracker.checked=false;
+  workspaceOptions.hidden=!kind;
+  document.querySelector('#workspace-tracker-option').hidden=kind!=='jobs';
+  if(kind)workspaceNote();
+}
+for(const control of [workspaceFormat,workspaceTracker]){
+  control.addEventListener('change',()=>{
+    if(!currentWorkspaceKind())return;
+    if(promptText.value!==currentShot.content&&promptText.value!==lastPersonalized&&!window.confirm('Replace your manual prompt edits to update these options?')){control.checked=!control.checked;return;}
+    if(control===workspaceTracker){
+      try{activeTracker=control.checked?readWorkspace(localStorage).filter(record=>record.kind==='jobs'):[];}
+      catch{control.checked=false;activeTracker=[];refreshPreparedPrompt();workspaceContextNote.textContent='Workspace storage is unavailable. No tracker context was included.';return;}
+    }
+    refreshPreparedPrompt();
+  });
+}
+const workspaceUi=initWorkspace({runWorkflow(id){
+  const shot=builtInShots.find(record=>record.id===id);
+  if(!shot)return;
+  if(detail.open){
+    if(currentShot?.id===id)return;
+    if(promptText.value!==currentShot?.content&&!window.confirm('Leave the current prompt and open this workflow?'))return;
+    detail.close();
+  }
+  openShot(shot,workspaceButton);
+}});
+workspaceButton.addEventListener('click',()=>workspaceUi.open());
+document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
+  const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
+});
 function setupPersonalization(shot){
+  configureWorkspace(shot);
   activeFields=builtInIds.has(shot.id)?workflowFields(shot.id):[];
   activeInputs=[];personalFields.replaceChildren();
   personalPanel.hidden=!activeFields.length;
@@ -438,13 +496,12 @@ function setupPersonalization(shot){
     label.append(input);personalFields.append(label);activeInputs.push(input);
     input.addEventListener('input',()=>{
       if(promptText.value===currentShot.content||promptText.value===lastPersonalized){
-        lastPersonalized=personalizePrompt(currentShot.content,activeFields,activeInputs.map(control=>control.value));
-        promptText.value=lastPersonalized;updateLaunch();
+        refreshPreparedPrompt();
       }else launchNote.textContent='Your prompt has manual edits. Apply details to update it, or keep your edited prompt.';
     });
   }
-  if(saved){
-    lastPersonalized=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value));
+  if(saved||currentWorkspaceKind(shot)){
+    lastPersonalized=preparedPrompt(shot);
     promptText.value=lastPersonalized;
   }
 }
@@ -462,7 +519,7 @@ function updateLaunch(){
 }
 function applyDetails(){
   if(!currentShot||!activeFields.length)return;
-  const personalized=personalizePrompt(currentShot.content,activeFields,activeInputs.map(input=>input.value));
+  const personalized=preparedPrompt(currentShot);
   // Preview edits are not silently overwritten by form changes.
   if(promptText.value!==currentShot.content&&promptText.value!==lastPersonalized&&!window.confirm('Replace your current prompt edits with these details?'))return;
   promptText.value=personalized;lastPersonalized=personalized;
@@ -473,7 +530,7 @@ document.querySelector('#apply-details').addEventListener('click',applyDetails);
 document.querySelector('#reset-details').addEventListener('click',()=>{
   if(!currentShot)return;
   if(promptText.value!==currentShot.content&&!window.confirm('Reset the current prompt and remove your entered details?'))return;
-  activeInputs.forEach(input=>input.value='');promptText.value=currentShot.content;lastPersonalized='';updateLaunch();
+  activeInputs.forEach(input=>input.value='');configureWorkspace(currentShot);refreshPreparedPrompt();
 });
 promptText.addEventListener('input',updateLaunch);
 function selectPrompt(message){
@@ -636,9 +693,9 @@ detail.addEventListener('close', () => {
   clearPublicUrl();
   personalFields.replaceChildren();activeFields=[];activeInputs=[];promptText.value='';launchChat.href='https://chatgpt.com/';
   historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
-  lastPersonalized='';currentShot=null;
+  lastPersonalized='';activeTracker=[];workspaceTracker.checked=false;currentShot=null;
   renderActivity();
-  if (!publish.open && !submissionDialog.open) {
+  if (!publish.open && !submissionDialog.open && !workspaceDialog.open) {
     if(focusReturn?.isConnected) focusReturn.focus();
     else (view==='private'?privateTab:view==='community'?communityTab:discoverTab).focus();
   }
@@ -712,7 +769,7 @@ window.addEventListener('storage', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
-      detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
+      detail.open || publish.open || accountDialog.open || submissionDialog.open || privacyDialog.open || welcomeDialog.open || workspaceDialog.open || event.target.closest?.('input, textarea, [contenteditable]')) return;
   event.preventDefault();
   search.focus();
 });

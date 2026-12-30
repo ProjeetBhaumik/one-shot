@@ -1,6 +1,6 @@
 # One Shot
 
-One Shot is an open prompt library for discovering, copying, privately maintaining and contributing reusable AI prompts.
+One Shot is a curated library of guided AI workflows with a browser-local research workspace for tracking and comparing results.
 
 ## Run locally
 
@@ -18,6 +18,7 @@ Open [One Shot](http://127.0.0.1:8000). The static preview supports built-in pro
 
 - **Discover:** curated starter Shots and approved community contributions, with keyword and category search and stable links.
 - **Trending:** real distinct signed-in accounts copying a Shot per UTC day, aggregated across the previous seven days including today. Anonymous copies and private activity are not recorded. No fabricated counts. New accounts and submissions are rate-limited; this is a lightweight signal, not a fraud-proof ranking.
+- **Workspace:** four browser-local areas for job applications, shopping, holidays and CV reviews. Add or edit entries, track statuses, filter, compare up to four, and export or restore a separate JSON backup. Each supported workflow can request a structured result array for manual import. Preview and confirm imports; possible duplicates are skipped, never overwritten. All imports are marked Saved. The job-search workflow can optionally include up to 100 previous tracked roles (role, company, location, reference and status only) to reduce repeat recommendations. This is explicit opt-in, clipboard-only and does not access or send notes, salary, links or other accounts. AI claims, prices and source URLs are not independently verified. Capacity is 250 records; no automatic monitoring, booking, applying, or cross-device sync. Workspace storage and backups are not encrypted.
 - **My Shots:** private browser-local editable prompts, including import/export and copies of public Shots. No automatic upload or cross-device synchronization. Browser storage is not encrypted against other users of the same browser profile; clearing it can lose content.
 - **Accounts:** Google and GitHub sign-in via Supabase Auth when configured. One Shot verifies identity server-side and creates an independent, pseudonymous account; provider profiles, email addresses and tokens are never persisted to One Shot's database. Users choose a public username for future submissions. Email/password sign-in is implemented but disabled until the separate email launch checklist below is complete. Recovery-code registration and sign-in are retired on the public Worker. Existing records are retained; previously issued sessions can expire normally. Sessions are secure, HttpOnly, SameSite=Strict cookies and expire after seven days. Usernames must be unique (case-insensitive), avoid official labels or likely sensitive identifiers, and be chosen explicitly before submission.
 - **Submission:** a contributor can request AI feedback on an explicitly selected draft, accept or reject edits, and submit the chosen version for human approval. Submitted drafts are not publicly visible until approved. Contributors can withdraw their submissions. Public copies already made by other people cannot be recalled.
@@ -119,6 +120,7 @@ Do not copy pending submissions into external logs, public issue trackers or rep
 - `server/email.js`: separately gated Supabase email authentication, verification and recovery.
 - `server/review.js`: privacy screening, bounded structured Workers AI review and validated edits.
 - `index.html`, `style.css`, `app.js`: responsive library, account and submission experience.
+- `workspace.js` and `workspace-ui.js`: bounded local research records, safe links, duplicate-aware import, comparison and backup.
 - `private-store.js`: browser-local editing, validation and backups.
 - `shot-workflows.js`: explicit first-party personalisation fields, bounded prompt composition and privacy-aware ChatGPT launch links.
 - `seed.js`, `starter-shots.js`, `retrieval.js`: first-party content and deterministic search.
