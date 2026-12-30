@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import worker, {cleanup} from '../server/worker.js';
-import {authRoute} from '../server/auth.js';
+import {authRoute,createSocialSession} from '../server/auth.js';
 import {verifyTurnstile,checkTurnstile} from '../server/turnstile.js';
 import {readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -251,4 +251,20 @@ test('review failures expose only fixed diagnostic codes and never store reviewe
   assert.equal(res.status,503);assert.equal((await res.json()).reason,'invalid_output');
   assert.equal(f.sql.prepare('SELECT count(*) AS n FROM reviewed_versions').get().n,0);
   f.env.AI=original;
+});
+
+
+test('private testing gains bounded retry headroom, without changing public quotas',async()=>{
+  const f=fixture();
+  f.env.COMMUNITY_ACCESS='private-test';
+  f.env.SUPABASE_PROVIDERS='google';
+  f.env.TEST_USER_EMAILS='allowed@example.invalid';
+  await f.call('/api/auth/providers');
+  const session=await createSocialSession(new Request('https://one-shot.example'),f.env,'https://abcdefghijklmnopqrst.supabase.co','00000000-0000-4000-8000-000000000001');
+  const a=session.split(';')[0];
+  for(let i=0;i<5;i++) assert.equal((await f.call('/api/review','POST',prompt,a)).status,200);
+  const capped=await f.call('/api/review','POST',prompt,a);
+  assert.equal(capped.status,429);
+  assert.equal((await capped.json()).reason,'review_account_limit');
+  assert.equal(f.calls(),5);
 });

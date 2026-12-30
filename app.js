@@ -431,7 +431,14 @@ async function api(path, {method = 'GET', data} = {}) {
     }
     if (path === '/api/alias' && response.status === 400) message = 'Choose a username with 3–30 letters, numbers, underscores or hyphens. Avoid personal identifiers and official names.';
     if (path === '/api/alias' && response.status === 409) message = 'That username is unavailable. Choose another.';
-    if (path === '/api/review' && response.status === 429) message = 'The free AI review limit has been reached. Try again later or edit manually.';
+    if (path === '/api/review' && response.status === 429) {
+      const reasons = {
+        review_network_limit: 'Your network has reached its daily AI review request limit.',
+        review_account_limit: 'Your account has reached its daily AI review limit.',
+        review_global_limit: 'One Shot has reached its site-wide daily AI review limit.',
+      };
+      message = (Object.hasOwn(reasons,result.reason)?reasons[result.reason]:'The daily AI review limit has been reached.') + ' Try again after midnight UTC or edit manually.';
+    }
     if (path === '/api/review' && response.status === 503) {
       const reasons = {
         binding_missing: 'AI review is not connected on the server (AI-01).',

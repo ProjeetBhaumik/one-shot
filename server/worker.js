@@ -243,11 +243,16 @@ async function api(request, env, url) {
     catch(e) { return error(e.message,400); }
     if(screenSubmission(submission).length) return json({error:'Remove possible sensitive information before sharing.',warnings:screenSubmission(submission)},400);
     if(path==='/api/shots'&&!validPublicAlias(account.alias)) return error('Choose an available username before submitting.',400);
-    if(!await clientRateAllowed(request,env,path==='/api/review'?'review':'submit',path==='/api/review'?3:8,86400))
-      return error('Daily request limit reached.',429);
+    // Only allowlisted private testers receive additional bounded review attempts.
+    // Both modes still share the same counters, so switching modes does not reset quota.
+    const privateTest=env.COMMUNITY_ACCESS==='private-test';
+    const isReview=path==='/api/review';
+    if(!await clientRateAllowed(request,env,isReview?'review':'submit',isReview?(privateTest?8:3):8,86400))
+      return isReview?json({error:'Daily request limit reached.',reason:'review_network_limit'},429):error('Daily request limit reached.',429);
     if(path==='/api/review') {
       if (typeof env.AI?.run !== 'function') return json({error:'AI review is unavailable.',reason:'binding_missing'},503);
-      if (!await limit(db,'review:'+account.id,2) || !await limit(db,'review:global',5)) return error('Free daily review limit reached. Try again tomorrow.',429);
+      if (!await limit(db,'review:'+account.id,privateTest?5:2)) return json({error:'Daily review limit reached.',reason:'review_account_limit'},429);
+      if (!await limit(db,'review:global',privateTest?8:5)) return json({error:'Site daily review limit reached.',reason:'review_global_limit'},429);
       let result;
       try { result=await reviewSubmission(submission,env); }
       catch (e) {
