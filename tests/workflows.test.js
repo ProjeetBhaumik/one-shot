@@ -31,3 +31,8 @@ test('natural task search matches the four core curated workflows',()=>{
   ]) assert.equal(rankShots(query,starterShots)[0]?.shot.id,id,query);
   assert.equal(rankShots('unicorn interstellar teleportation',starterShots).length,0);
 });
+test('specific task searches suppress incidental mentions and support common everyday wording',()=>{
+  assert.deepEqual(rankShots('holiday budget flights',starterShots).map(r=>r.shot.id),['holiday-finder']);
+  assert.equal(rankShots('what should I cook with my leftovers',starterShots)[0]?.shot.id,'dinner-from-what-i-have');
+  assert.equal(rankShots('writing a short story',starterShots)[0]?.shot.id,'make-a-scene-turn');
+});

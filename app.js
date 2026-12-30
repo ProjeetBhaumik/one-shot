@@ -193,7 +193,7 @@ function render() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const ranked = words.length ? rankShots(search.value,categoryMatches).map(r=>r.shot) : [];
   const exact = words.length ? categoryMatches.filter(shot=>words.every(word=>normalize(fields.map(field=>shot[field]).join(' ')).includes(word))) : categoryMatches;
-  const results = words.length ? [...new Set([...ranked,...exact])] : categoryMatches;
+  const results = words.length ? (ranked.length ? ranked : exact) : categoryMatches;
   cards.classList.toggle('discover-grid',view==='discover');
   renderActivity();
   const categoryHome = renderDiscovery(groups, selected, words.length > 0);

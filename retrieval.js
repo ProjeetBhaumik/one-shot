@@ -21,7 +21,7 @@ const equivalents = [
   ['deal','deals','discount','discounts','bargain'],
   ['homework','assignment','exercise','exercises'],
   ['meeting','meetings'],
-  ['meal','meals','dinner','cook','cooking'],
+  ['meal','meals','dinner','cook','cooking','leftover','leftovers','ingredients'],
   ['budget','cost','affordable','cheap','cheaper','price','prices'],
   ['interview','interviews','interviewing'],
   ['practise','practice','rehearse','rehearsal'],
@@ -29,6 +29,7 @@ const equivalents = [
   ['project','projects'],
   ['brief','briefing','requirements','specification','spec'],
   ['idea','ideas','concept','concepts'],
+  ['scene','scenes','fiction','story','stories','novel','novels'],
 ];
 const vocabulary = new Map(equivalents.flatMap(group => group.map(word => [word, group[0]])));
 
@@ -42,7 +43,7 @@ export function rankShots(query, shots) {
   const terms = [...new Map(words(query).map(term => [term.key, term])).values()];
   if (!terms.length) return [];
 
-  return shots.map(shot => {
+  const results = shots.map(shot => {
     const sources = [
       [new Set(words(shot.title).map(term => term.key)), 5],
       [new Set(words(shot.description).map(term => term.key)), 3],
@@ -57,13 +58,16 @@ export function rankShots(query, shots) {
       matches.push(term.word);
       score += source[1];
     }
-    return { shot, matches, score };
+    const topicKeys = new Set([...sources[0][0],...sources[1][0],...sources[2][0]]);
+    const topical = terms.filter(term=>topicKeys.has(term.key)).length;
+    return { shot, matches, score, topical };
   }).filter(result => {
     const minimumCoverage = Math.min(terms.length, Math.max(2, Math.ceil(terms.length / 2)));
     // A clear task phrase in title/description is stronger evidence than generic
     // words appearing throughout a long prompt. Allow a partial match for verbose queries.
-    const main=new Set(words(result.shot.title+' '+result.shot.description).map(term=>term.key));
-    const topical=terms.filter(term=>main.has(term.key)).length;
-    return result.score >= 2 && (result.matches.length >= minimumCoverage || (topical>=2&&result.score>=8));
+    return result.topical > 0 && result.score >= 2 && (result.matches.length >= minimumCoverage || (result.topical>=2&&result.score>=8));
   }).sort((a, b) => b.score - a.score || b.matches.length - a.matches.length);
+  // Once a clear task match exists, suppress incidental mentions in much longer prompts.
+  const best = results[0]?.score ?? 0;
+  return best >= 10 ? results.filter(result=>result.score >= best * 0.45) : results;
 }
