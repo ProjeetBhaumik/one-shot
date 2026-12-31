@@ -47,8 +47,29 @@ function words(text) {
     .map(word => ({ word, key: vocabulary.get(word) ?? word }));
 }
 
+// Task intent metadata is limited to first-party templates. Broad words such
+// as "budget", "review" and "write" alone are not a supported task.
+const intents = {
+  'job-search-agent': {hit:/\b(?:jobs?|vacanc(?:y|ies)|employment|internships?|apprenticeships?|hiring|job openings?|(?:entry[ -]level|graduate|junior) openings?|work placements?|graduate schemes?|(?:remote|developer|engineering|engineer|software|analyst|research) roles?|(?:junior|senior|entry[ -]level|graduate) (?:[a-z]+ ){0,3}positions?|(?:find|search|looking for|new) (?:a |me |my )?(?:roles?|positions?)|(?:graduate|software engineering|data science) positions?|roles? with better pay)\b/, reject:/\b(?:cover letter|resignation|negotiate|interview (?:practice|prep|questions)|quit my job|salary negotiation)\b/,weight:12},
+  'cv-review-ats-audit': {hit:/\b(?:cvs?|resumes?|ats|curriculum vitae)\b/,reject:/\b(?:cv stand for|coefficient of variation|computer vision|resume (?:playing|watching|download)|cover letter)\b/,weight:24},
+  'cover-letter-from-evidence': {hit:/\bcover (?:letter|letters)\b/,weight:28},
+  'holiday-finder': {hit:/\b(?:holidays?|vacations?|flights?|airfare|hotels?|accommodation|travel|trips?|weekend away|weekend in|fly in|fly to|week away|sunny break|beach break|all inclusive|getaways?|city breaks?)\b/,reject:/\b(?:cancel|refund|complaint|change (?:my |a |the )?(?:flight|hotel|travel) booking|flight status|airline compensation|insurance quote|lost luggage|visa application|apply for a visa)\b/,weight:15},
+  'shopping-research-agent': {hit:/\b(?:shopping|shop|products?|deals?|discounts?|laptops?|headphones?|mobile phones?|smartphones?|washing machines?|televisions?|tvs?|tablets?|cameras?|fridges?|trainers|shoes|boots?|sofas?|cashmere|clothes|furniture|monitors?|chairs?|coats?|jackets?|watches?|earbuds?|speakers?|desks?|printers?|mattresses?|bicycles?|bikes?|coffee machines?|(?:robot )?vacuums?|vacuum cleaners?|(?:buy|purchase) (?:a|an|some|the))\b/,reject:/\b(?:sell|repair|install|troubleshoot|fix|mortgage|insurance|stocks?|shares?|bonds?|invest|refund|complaint)\b/,weight:15},
+  'dinner-from-what-i-have':{hit:/\b(?:dinner|meals?|cook|cooking|leftovers?|ingredients|what to make for tea)\b/,weight:15},
+  'clear-meeting-handoff':{hit:/\b(?:meeting notes|meeting minutes|call minutes|action items|meeting handoff|meeting recap|(?:minutes|notes) from (?:[a-z]+ ){0,3}meeting|summari[sz]e (?:my )?meeting|messy notes into actions)\b/,weight:15},
+  'community-event-run-sheet':{hit:/\b(?:community event|volunteers?|fundrais(?:er|ing)|charity event|club event|event run sheet|fetes?|fairs?)\b/,weight:15},
+  'study-mistake-clinic':{hit:/\b(?:homework|assignments?|exercises?|calculus|maths?|math|physics problem|chemistry problem|where i went wrong)\b/,reject:/\b(?:write my assignment|do my homework for me|exercise plan|workout|fitness)\b/,weight:15},
+  'make-a-scene-turn':{hit:/\b(?:scenes?|novels?|fiction|stor(?:y|ies))\b/,weight:15},
+  'build-one-shot-from-scratch':{hit:/\b(?:one shot|prompt library|(?:web app|app|website) (?:to|for) (?:manage|managing|store|storing|organise|organising) (?:my )?prompts)\b/,weight:15},
+};
+const spelling = new Map([['serach','search'],['reveiw','review'],['leter','letter'],['holidy','holiday'],['vacancys','vacancies'],['resumé','resume']]);
+function normalQuery(query){
+  return query.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu,' ').split(/\s+/).map(word=>spelling.get(word)??word).join(' ').trim();
+}
+
 export function rankShots(query, shots) {
-  const terms = [...new Map(words(query).map(term => [term.key, term])).values()];
+  const normalized=normalQuery(query);
+  const terms = [...new Map(words(normalized).map(term => [term.key, term])).values()];
   if (!terms.length) return [];
 
   const results = shots.map(shot => {
@@ -68,8 +89,11 @@ export function rankShots(query, shots) {
     }
     const topicKeys = new Set([...sources[0][0],...sources[1][0],...sources[2][0]]);
     const topical = terms.filter(term=>topicKeys.has(term.key)).length;
-    return { shot, matches, score, topical };
+    const rule=Object.hasOwn(intents,shot.id)?intents[shot.id]:null;
+    const intent=rule&&rule.hit.test(normalized)&&!rule.reject?.test(normalized)?rule.weight:0;
+    return { shot, matches, score:score+intent, topical, intent, curated:!!rule };
   }).filter(result => {
+    if(result.curated)return result.intent>0;
     const minimumCoverage = Math.min(terms.length, Math.max(2, Math.ceil(terms.length / 2)));
     // A clear task phrase in title/description is stronger evidence than generic
     // words appearing throughout a long prompt. Allow a partial match for verbose queries.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,safeRecordUrl,maxRecords} from '../workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
 import {chatLaunch} from '../shot-workflows.js';
 const now='2026-01-01T00:00:00.000Z';
 const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
@@ -76,4 +76,16 @@ test('follow-up prompts contain only selected safe context and never launch priv
   assert.throws(()=>workspaceFollowupPrompt('jobs',[]),/Select/);
   assert.throws(()=>workspaceFollowupPrompt('cv',[job('one')]),/Select/);
   assert.throws(()=>workspaceFollowupPrompt('jobs',Array(5).fill(job('one'))),/Select/);
+});
+
+test('research recheck reminders flag missing, old and future evidence without treating recent as verified',()=>{
+ const today='2026-01-08';
+ const ready=job('ready',{checkedOn:'2026-01-07',url:'https://example.com/job'});
+ assert.deepEqual(researchWarnings(ready,today),[]);
+ assert.deepEqual(researchWarnings(job('old',{checkedOn:'2026-01-01',url:'https://example.com/job'}),today),['Checked date is at least 7 days old']);
+ assert.deepEqual(researchWarnings(job('future',{checkedOn:'2026-01-09'}),today),['No source link recorded','Checked date is in the future']);
+ assert.deepEqual(researchWarnings(job('closed',{status:'Rejected'}),today),[]);
+ const item=makeRecord('shopping',{title:'Example product'},'item',now);
+ assert.deepEqual(researchWarnings(item,today),['No source link recorded','No checked date recorded','Total cost not recorded']);
+ assert.deepEqual(researchWarnings(makeRecord('cv',{title:'Example CV'},'cv',now),today),[]);
 });

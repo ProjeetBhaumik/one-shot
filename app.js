@@ -219,7 +219,7 @@ function render() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const ranked = words.length ? rankShots(search.value,categoryMatches).map(r=>r.shot) : [];
   const exact = words.length ? categoryMatches.filter(shot=>words.every(word=>normalize(fields.map(field=>shot[field]).join(' ')).includes(word))) : categoryMatches;
-  const results = words.length ? (ranked.length ? ranked : exact) : categoryMatches;
+  const results = words.length ? (ranked.length || view === 'discover' ? ranked : exact) : categoryMatches;
   cards.classList.toggle('discover-grid',view==='discover');
   renderActivity();
   const categoryHome = renderDiscovery(groups, selected, words.length > 0);
@@ -278,10 +278,10 @@ function renderRecommendation(shots) {
   const heading = document.createElement('h2');
   const evidence = document.createElement('p');
   evidence.setAttribute('role', 'status');
-  heading.textContent = best ? 'Best match' : 'No clear match';
+  heading.textContent = best ? 'Suggested workflow' : 'No clear match';
   evidence.textContent = best
     ? 'Matched to your task. Review or personalise before opening.'
-    : 'Try a shorter task or browse the Shots below.';
+    : 'We may not have a workflow for this task yet. Try a different search or browse the library.';
   recommendation.append(heading, evidence);
   if (best) recommendation.append(makeCard(best.shot));
 }
@@ -434,7 +434,7 @@ function preparedPrompt(shot){
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
-  workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the AI’s JSON results into Workspace to compare and track them. ':'')+
+  workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the full AI response (with its JSON results block) into Workspace to compare and track it. ':'')+
     (kind==='jobs'?(workspaceTracker.checked?'Including up to '+Math.min(activeTracker.length,100)+' tracked jobs. ':'Tracker context is off. ')+
       'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
 }

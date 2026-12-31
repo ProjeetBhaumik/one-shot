@@ -1,4 +1,4 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
@@ -6,6 +6,7 @@ export function initWorkspace({runWorkflow}) {
   const dialog=byId('workspace-dialog'), tabs=byId('workspace-tabs'), list=byId('workspace-list'), editor=byId('workspace-editor'), importPanel=byId('workspace-import-panel');
   const notice=byId('workspace-status'), editorNotice=byId('workspace-editor-status'), importNotice=byId('workspace-import-status'), importText=byId('workspace-import-text');
   const filter=byId('workspace-filter'), statusFilter=byId('workspace-status-filter'), compare=byId('workspace-compare');
+  const recheck=byId('workspace-recheck'),recheckLabel=byId('workspace-recheck-label');
   const followup=byId('workspace-followup-panel'),followupActions=byId('workspace-followup-actions'),followupText=byId('workspace-followup-text'),followupStatus=byId('workspace-followup-status');
   function clearFollowup(){followup.hidden=true;followupText.value='';followupStatus.textContent='';}
   let kind='jobs', editing=null, pending=null, checked=new Set();
@@ -20,7 +21,7 @@ export function initWorkspace({runWorkflow}) {
   function options(select,values,all=false){select.replaceChildren(...(all?['All statuses',...values]:values).map(value=>new Option(value,all&&value==='All statuses'?'':value)));}
   function setKind(next){
     if(!workspaceConfig(next))return;
-    kind=next;checked=new Set();filter.value='';clearEditor();clearImport();notice.textContent='';
+    kind=next;checked=new Set();filter.value='';recheck.checked=false;recheckLabel.hidden=kind==='cv';clearEditor();clearImport();notice.textContent='';
     const c=params();
     byId('workspace-kind-title').textContent=c.label;
     byId('workspace-run').textContent=kind==='jobs'?'Find more jobs':kind==='cv'?'Run a CV review':kind==='shopping'?'Research products':'Find holidays';
@@ -64,8 +65,12 @@ export function initWorkspace({runWorkflow}) {
     try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;followupActions.hidden=true;clearFollowup();return;}
     checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
     const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
-    const visible=records.filter(r=>(!status||r.status===status)&&(!query||[r.title,r.source,r.location,r.notes,r.reference,r.cost].some(value=>value.toLowerCase().includes(query))))
+    const needsRecheck=new Set(records.filter(r=>researchWarnings(r).length).map(r=>r.id));
+    byId('workspace-recheck-count').textContent='('+needsRecheck.size+')';
+    const visible=records.filter(r=>(!recheck.checked||needsRecheck.has(r.id))&&(!status||r.status===status)&&(!query||[r.title,r.source,r.location,r.notes,r.reference,r.cost].some(value=>value.toLowerCase().includes(query))))
       .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+    // A filtered-out record must not be silently included in a copied follow-up.
+    checked=new Set([...checked].filter(id=>visible.some(r=>r.id===id)));
     byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
     if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
@@ -74,6 +79,7 @@ export function initWorkspace({runWorkflow}) {
       const meta=[record.source,record.location,record.cost].filter(Boolean).join(' · ');if(meta)card.append(element('p',meta,'workspace-meta'));
       if(record.reference)card.append(element('p','Reference: '+record.reference,'workspace-meta'));
       card.append(element('p',record.checkedOn?'Checked date supplied: '+record.checkedOn:'Not independently verified','workspace-meta'));
+      const warnings=researchWarnings(record);if(warnings.length)card.append(element('p','Recheck: '+warnings.join(' · '),'workspace-warning'));
       if(record.notes)card.append(element('p',record.notes,'workspace-notes'));
       const actions=element('div',undefined,'workspace-record-actions');
       if(record.url){const link=element('a','Open source','text-button');link.href=record.url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}
@@ -107,7 +113,7 @@ export function initWorkspace({runWorkflow}) {
     try{
       const parsed=parseAIRecords(kind,importText.value);const plan=planImport(load(),parsed);pending={text:importText.value,parsed,plan};
       importNotice.textContent=plan.added.length+' new, '+plan.duplicates.length+' possible duplicates skipped. Check each entry before saving.';
-      for(const item of plan.added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));preview.append(li);}
+      for(const item of plan.added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);}
       for(const {item,match} of plan.duplicates)preview.append(element('li','Skipped possible duplicate: '+item.title+' / '+match.title));
       byId('workspace-import-confirm').disabled=!plan.added.length;
     }catch(error){showError(importNotice,error);}
@@ -134,7 +140,7 @@ export function initWorkspace({runWorkflow}) {
     catch{followupText.focus();followupText.select();followupStatus.textContent='Copy the selected text manually.';}
   });
   byId('workspace-followup-close').addEventListener('click',()=>{clearFollowup();byId('workspace-followup-start').focus();});
-  filter.addEventListener('input',render);statusFilter.addEventListener('change',render);
+  filter.addEventListener('input',render);statusFilter.addEventListener('change',render);recheck.addEventListener('change',render);
   byId('workspace-export').addEventListener('click',()=>{
     try{const blob=new Blob([backupWorkspace(load())],{type:'application/json'});const url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download='one-shot-workspace-backup.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notice.textContent='Private backup downloaded. Store it safely.';}catch(error){showError(notice,error);}
   });
