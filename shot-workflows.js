@@ -140,3 +140,18 @@ const examples = Object.freeze({
   'cv-review-ats-audit':'A prioritised CV audit with specific evidence gaps, parsing risks, suggested bullet edits and a role-specific action plan. Scores are estimates.'
 });
 export function workflowExample(id) { return Object.hasOwn(examples,id) ? examples[id] : ''; }
+
+// Reuse existing job search settings only after a deliberate per-run choice.
+// Do not carry the previous-application list or salary/exclusions into other tasks.
+export function careerContext(storage, shotId) {
+  if (!['cv-review-ats-audit','cover-letter-from-evidence'].includes(shotId)) return null;
+  const saved=readWorkflowSetup(storage,'job-search-agent');
+  if(!saved)return null;
+  const fields=workflowFields('job-search-agent');
+  const context=Object.fromEntries(fields.slice(0,3).map((f,i)=>[f.label,saved[i].trim()]).filter(([,v])=>v));
+  return Object.keys(context).length?context:null;
+}
+export function withCareerContext(base, context) {
+  if(!context)return base;
+  return base+'\n\nOPTIONAL SAVED CAREER CONTEXT (user supplied, not verified):\n'+JSON.stringify(context,null,2)+'\nUse only relevant preferences and background. The current task and supplied CV/job description take priority; ask about conflicts. Never turn preferences or unverified background into achievements; do not invent evidence.';
+}

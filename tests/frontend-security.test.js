@@ -71,3 +71,10 @@ test('first-use workflow retains task context locally and launches before option
   assert.ok(html.indexOf('id="launch-chat"') < html.indexOf('id="workspace-run-options"'));
   assert.doesNotMatch(app,/if\(shouldShowWelcome/);
 });
+
+test('cross-workflow career context is optional and cleared on reset or close',()=>{
+  assert.match(html,/<input id="career-context-use" type="checkbox">/);
+  assert.match(app,/activeCareerContext=null;careerUse.checked=false/);
+  assert.match(app,/withCareerContext\(base,careerUse.checked\?activeCareerContext:null\)/);
+  assert.match(app,/configureWorkspace\(currentShot\);configureCareer\(currentShot\)/);
+});

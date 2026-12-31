@@ -2,7 +2,7 @@ import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
-import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup} from './shot-workflows.js';
+import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup,careerContext,withCareerContext} from './shot-workflows.js';
 import {workspaceKind,readWorkspace,workspacePrompt} from './workspace.js';
 import {initWorkspace} from './workspace-ui.js';
 import {rememberWelcome} from './onboarding.js';
@@ -354,6 +354,17 @@ const setupControls = document.querySelector('#setup-controls');
 const setupStatus = document.querySelector('#setup-status');
 const forgetSetup = document.querySelector('#forget-setup');
 const setupChecklist = document.querySelector('#workflow-checklist');
+const careerOption=document.querySelector('#career-context-option');
+const careerUse=document.querySelector('#career-context-use');
+let activeCareerContext=null;
+careerUse.addEventListener('change',detailsChanged);
+function configureCareer(shot){
+  activeCareerContext=null;careerUse.checked=false;
+  if(builtInIds.has(shot.id)&&!publicShotRecords.has(shot)){
+    try{activeCareerContext=careerContext(localStorage,shot.id);}catch{/* Optional local storage */}
+  }
+  careerOption.hidden=!activeCareerContext;
+}
 function localSetup(id){try{return readWorkflowSetup(localStorage,id);}catch{return null;}}
 function changeSetup(remove=false){
   const id=currentShot?.id;
@@ -436,7 +447,7 @@ function currentWorkspaceKind(shot=currentShot){
 }
 function preparedPrompt(shot){
   const base=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value),activeFields.length?taskBrief.value:'');
-  return workspacePrompt(base,currentWorkspaceKind(shot),{format:workspaceFormat.checked,tracker:workspaceTracker.checked?activeTracker:[]});
+  return workspacePrompt(withCareerContext(base,careerUse.checked?activeCareerContext:null),currentWorkspaceKind(shot),{format:workspaceFormat.checked,tracker:workspaceTracker.checked?activeTracker:[]});
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
@@ -465,23 +476,23 @@ for(const control of [workspaceFormat,workspaceTracker]){
     refreshPreparedPrompt();
   });
 }
-const workspaceUi=initWorkspace({runWorkflow(id){
+const workspaceUi=initWorkspace({runWorkflow(id,brief=''){
   const shot=builtInShots.find(record=>record.id===id);
   if(!shot)return;
   if(detail.open){
-    if(currentShot?.id===id)return;
+    if(currentShot?.id===id&&!brief)return;
     if(promptText.value!==currentShot?.content&&!window.confirm('Leave the current prompt and open this workflow?'))return;
     detail.close();
   }
-  openShot(shot,workspaceButton);
-  if(currentWorkspaceKind(shot)){workspaceFormat.checked=true;workspaceOptions.open=true;refreshPreparedPrompt();}
+  openShot(shot,workspaceButton,brief);
+  if(!brief&&currentWorkspaceKind(shot)){workspaceFormat.checked=true;workspaceOptions.open=true;refreshPreparedPrompt();}
 }});
 workspaceButton.addEventListener('click',()=>workspaceUi.open());
 document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
   const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
 });
 function setupPersonalization(shot,brief){
-  configureWorkspace(shot);
+  configureWorkspace(shot);configureCareer(shot);
   activeFields=builtInIds.has(shot.id)?workflowFields(shot.id):[];
   activeInputs=[];personalFields.replaceChildren();
   personalPanel.hidden=!activeFields.length;
@@ -549,7 +560,7 @@ document.querySelector('#apply-details').addEventListener('click',applyDetails);
 document.querySelector('#reset-details').addEventListener('click',()=>{
   if(!currentShot)return;
   if(promptText.value!==currentShot.content&&!window.confirm('Reset the current prompt and remove your entered details?'))return;
-  activeInputs.forEach(input=>input.value='');taskBrief.value='';configureWorkspace(currentShot);refreshPreparedPrompt();applyDetailsButton.hidden=true;
+  activeInputs.forEach(input=>input.value='');taskBrief.value='';configureWorkspace(currentShot);configureCareer(currentShot);refreshPreparedPrompt();applyDetailsButton.hidden=true;
 });
 promptText.addEventListener('input',updateLaunch);
 function selectPrompt(message){
@@ -712,7 +723,7 @@ detail.addEventListener('close', () => {
   clearPublicUrl();
   personalFields.replaceChildren();activeFields=[];activeInputs=[];taskBrief.value='';promptText.value='';launchChat.href='https://chatgpt.com/';
   historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
-  lastPersonalized='';activeTracker=[];workspaceTracker.checked=false;currentShot=null;
+  lastPersonalized='';activeTracker=[];workspaceTracker.checked=false;activeCareerContext=null;careerUse.checked=false;currentShot=null;
   renderActivity();
   if (!publish.open && !submissionDialog.open && !workspaceDialog.open) {
     if(focusReturn?.isConnected) focusReturn.focus();

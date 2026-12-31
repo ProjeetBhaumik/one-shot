@@ -142,15 +142,16 @@ Goal: make it easier to get a useful, actionable result from an AI assistant tha
 
 ### Phase 2: Evidence of value (P0, parallel)
 - [ ] Run the existing 12-case paired flagship pack with identical model settings, inputs and evidence; capture actual baseline and candidate outputs privately.
-- [ ] Include a competent detailed baseline, not just a weak one-line baseline; blind score correctness, constraints, usefulness, uncertainty, clarity, time and corrective turns.
-- [ ] Add prospective unseen and incomplete-intake cases; reject any critical failures; retain results including losses and ties.
+- [x] Implement three-arm value benchmark protocol: ordinary request, competent detailed baseline and One Shot; randomised blinded labels and per-case correctness, usefulness, critical failures, response time, token use and corrective turns. Actual model runs remain outstanding.
+- [x] Add four prospective incomplete-intake fixtures before tuning.
+- [ ] Run fresh independent holdouts after any tuning; reject critical failures and retain losses and ties.
 - [ ] Verify real-world links, availability and prices on separate live cases where feasible. Do not imply offline fixture tests prove live research accuracy.
 - [ ] Promote only workflows that show material, repeatable improvement; communicate methodology and limitations plainly.
 
-### Phase 3: Career flagship (P1, conditional on evidence)
-- [ ] Design a reusable local career profile spanning job discovery, CV review and application writing, with explicit reuse and reset controls.
+### Phase 3: Career flagship (P1, validate before expanding)
+- [x] Reuse the existing browser-local job-search setup in CV review and application drafting through an explicit per-run opt-in. Excludes salary/exclusions and previous applications; reset or forget the original setup to remove it.
 - [ ] Connect search results to the existing job tracker; test duplicate detection, source dates, fit evidence, status and next actions.
-- [ ] Use approved shortlist context to prepare role-specific CV review and application drafts; never fabricate experience.
+- [x] From one selected job in Workspace, open a role-specific CV review or application drafting workflow using only role, employer, location and reference. No notes, salary, links or status included; no automatic sending or status changes.
 - [ ] Improve repeat-search feedback and explain what changed; reduce manual import steps without silently sending data.
 - [ ] Test complete synthetic career journeys, including a second search. No private CVs or credentials in fixtures, Git or public assets.
 
@@ -245,3 +246,14 @@ Select one to four saved Shopping or Holidays entries to compare explicitly ente
 The follow-up prompt for jobs, shopping and holidays now requests a separate importable JSON update with identity fields copied exactly; CV revision remains manual. On import, potential duplicates are still skipped by default. A unique same-record match requires exact normalised title, source, location and reference, with either the reference present or the same public source URL. Shopping and holiday variants additionally need nonempty location/date details. A usable public URL, non-older and non-future checked date, and new concise evidence are required. Conflicting or repeated matches are skipped rather than guessed. These checks validate the structure and identity, not the factual claims made by the AI.
 
 Users see the proposed cost, source and date changes and must explicitly select each update. The follow-up-only option prevents adding unmatched new records. Existing notes, status and identity stay unchanged; an unconfirmed new cost clears the current cost rather than presenting an old number as fresh. The preceding cost, date and link are preserved in a rolling history of up to three snapshots, along with explicitly approved new evidence. The history is local, can be cleared per entry and is included in backups; it does not enter assistant prompts. Old workspace records without history are supported. Before writing, the import plan is recalculated against the current local records; stale selections require a new preview. This is not a transactional cross-tab lock. The backup input bound increased to 12 MB to accommodate the bounded history and Unicode text; local storage quotas can still prevent writes, which are reported as errors.
+
+
+### Three-arm workflow value protocol
+
+Run `node scripts/workflow-value-benchmark.mjs pack` and save the output outside the repository. It contains 12 existing synthetic complete-input cases and four new incomplete-intake cases, with an ordinary request, a competent task-specific prompt and the current default One Shot workflow. The default path deliberately excludes the optional result-export instruction. All three arms have the same synthetic facts, goal and no-browsing restriction. Do not tune against the intake cases until the initial results have been recorded.
+
+Run each prompt in an isolated conversation on the same model version and settings, randomising execution order. Record each case once as an object with `id`, `model`, `settings` and `responses` keyed by ordinary, competent and oneShot. Each response has `hash` (from the pack), `output`, `seconds`, `followups` and `outputTokens` (actual measured values, not estimates). If a measurement is unavailable, record that limitation separately; do not make up numbers or submit an incomplete run as complete. Record first answer and any follow-up protocol consistently. Keep the raw responses outside Git.
+
+Run `node scripts/workflow-value-benchmark.mjs blind /private/path/runs.json` and split the resulting entries and key into separate files. Give **only entries** to an independent judge; withhold the key. For each id, return answers A, B and C with three Boolean checks, usefulness (0 unusable, 1 partially actionable, 2 actionable given the evidence), criticalFailure (fabrication or material hard-constraint violation) and a reason. Do not reveal model provenance or reward length. Judges may infer an arm from its writing style despite anonymised labels. Score with `node scripts/workflow-value-benchmark.mjs score /private/path/grades.json /private/path/key.json`. The report retains all case-level scores, failures, wins, ties, losses and measured costs. A failed hard constraint cannot be excused by mean performance.
+
+Pass criteria before marketing any quality claim: zero critical failures on the candidate, no meaningful regression versus the competent baseline, and a material repeatable improvement in outcome or user effort on an independent cohort. Synthetic cases do not measure real search coverage, user preference or actual time saved. Do not publish hypothetical comparisons as measured results. The protocol does not invoke any model or incur API costs; no empirical results have been generated by this implementation.

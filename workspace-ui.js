@@ -1,4 +1,4 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
@@ -55,6 +55,7 @@ export function initWorkspace({runWorkflow}) {
   }
   function renderComparison(records){
     const selected=records.filter(r=>checked.has(r.id));clearFollowup();followupActions.hidden=!selected.length;byId('workspace-selected-count').textContent=selected.length+' selected';compare.hidden=selected.length<2;compare.replaceChildren();
+    byId('workspace-job-cv').hidden=byId('workspace-job-application').hidden=kind!=='jobs'||selected.length!==1;
     renderCosts(selected);
     if(compare.hidden)return;
     compare.append(element('h3','Compare selected entries'));
@@ -256,6 +257,17 @@ export function initWorkspace({runWorkflow}) {
       writeWorkspace(localStorage,result.records);render();notice.textContent=result.added+' restored; '+result.skipped+' existing IDs skipped.';
     }catch(error){showError(notice,error);}finally{backupInput.value='';}
   });
+  function openCareerTask(shotId){
+    if(!confirmDiscard())return;
+    try{
+      const selected=load().filter(r=>r.kind==='jobs'&&checked.has(r.id));
+      if(kind!=='jobs'||selected.length!==1)throw new Error('Select exactly one saved job.');
+      const brief=careerTaskBrief(selected[0],shotId);
+      clearEditor();clearImport();dialog.close();runWorkflow(shotId,brief);
+    }catch(error){showError(notice,error);}
+  }
+  byId('workspace-job-cv').addEventListener('click',()=>openCareerTask('cv-review-ats-audit'));
+  byId('workspace-job-application').addEventListener('click',()=>openCareerTask('cover-letter-from-evidence'));
   byId('workspace-run').addEventListener('click',()=>{if(!confirmDiscard())return;const id=params().shot;clearEditor();clearImport();dialog.close();runWorkflow(id);});
   byId('workspace-close').addEventListener('click',()=>{if(confirmDiscard())dialog.close();});
   dialog.addEventListener('cancel',event=>{if(!confirmDiscard())event.preventDefault();});

@@ -179,3 +179,18 @@ test('research history is bounded and is not copied to assistant prompts',async(
   const invalid={...record,researchHistory:[{cost:'1',url:'javascript:alert(1)',checkedOn:'2026-01-01',evidence:''}]};
   assert.throws(()=>writeWorkspace(store(),[invalid]),/HTTPS/);
 });
+
+test('selected job seeds CV and application tasks without including private notes, links or status',async()=>{
+ const {careerTaskBrief}=await import('../workspace.js');
+ const r=job('sample',{notes:'private note',cost:'private salary',url:'https://example.com/private-path',status:'Applied'});
+ for(const id of ['cv-review-ats-audit','cover-letter-from-evidence']){
+   const brief=careerTaskBrief(r,id);
+   assert.match(brief,/Software engineer/);assert.match(brief,/Example company/);assert.match(brief,/role-1/);
+   assert.doesNotMatch(brief,/private note|private salary|private-path|Applied/);
+   assert.match(brief,/current job description and relevant CV evidence/);
+   assert.equal(chatLaunch(brief,'Original').copy,true);
+ }
+ assert.throws(()=>careerTaskBrief(r,'holiday-finder'),/Select/);
+ assert.throws(()=>careerTaskBrief({...r,kind:'shopping'},'cv-review-ats-audit'),/Select/);
+ assert.equal(r.status,'Applied');
+});

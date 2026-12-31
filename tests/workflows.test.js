@@ -87,3 +87,24 @@ test('a free-text search brief is bounded, included without duplicate entry, and
   assert.ok(!long.includes('x'.repeat(2001)));
   assert.match(personalizePrompt(base,fields,['Old product'],brief),/conflicts with saved details/);
 });
+
+test('career reuse is scoped to supported workflows, excludes prior applications and salary, and does not alter stored setup',async()=>{
+  const {careerContext,withCareerContext,saveWorkflowSetup,readWorkflowSetup}=await import('../shot-workflows.js');
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  assert.equal(careerContext(storage,'cv-review-ats-audit'),null);
+  saveWorkflowSetup(storage,'job-search-agent',['Synthetic role','Synthetic region','Synthetic experience','excluded salary','excluded applications']);
+  const before=JSON.stringify([...map]);
+  for(const id of ['cv-review-ats-audit','cover-letter-from-evidence']){
+    const c=careerContext(storage,id); const p=withCareerContext('Base',c);
+    assert.match(p,/Synthetic role/);assert.match(p,/Synthetic experience/);assert.doesNotMatch(p,/excluded salary|excluded applications/);
+    assert.match(p,/Never turn preferences or unverified background into achievements/);
+    assert.equal(chatLaunch(p,'Base').copy,true);
+  }
+  assert.equal(careerContext(storage,'job-search-agent'),null);
+  assert.equal(careerContext(storage,'__proto__'),null);
+  assert.equal(withCareerContext('Base',null),'Base');
+  assert.equal(JSON.stringify([...map]),before);
+  assert.ok(readWorkflowSetup(storage,'job-search-agent'));
+  saveWorkflowSetup(storage,'job-search-agent',[]);
+  assert.equal(careerContext(storage,'cover-letter-from-evidence'),null);
+});

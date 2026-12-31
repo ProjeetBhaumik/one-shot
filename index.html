@@ -141,7 +141,7 @@
     <div class="workspace-filters"><label>Filter entries<input id="workspace-filter" type="search" placeholder="Search saved entries"></label><label>Status<select id="workspace-status-filter"></select></label></div>
     <label id="workspace-recheck-label" class="workspace-checkbox"><input type="checkbox" id="workspace-recheck"> Needs recheck <span id="workspace-recheck-count" class="muted"></span></label>
     <div id="workspace-list" class="workspace-list"></div>
-    <div id="workspace-followup-actions" class="dialog-actions" hidden><span id="workspace-selected-count"></span><button type="button" class="button primary" id="workspace-followup-start">Prepare follow-up</button><button type="button" class="button secondary" id="workspace-cost-start" hidden>Calculate costs</button></div>
+    <div id="workspace-followup-actions" class="dialog-actions" hidden><span id="workspace-selected-count"></span><button type="button" class="button primary" id="workspace-followup-start">Prepare follow-up</button><button type="button" class="button secondary" id="workspace-cost-start" hidden>Calculate costs</button><button type="button" class="button secondary" id="workspace-job-cv" hidden>Review CV for role</button><button type="button" class="button secondary" id="workspace-job-application" hidden>Draft application</button></div>
     <section id="workspace-followup-panel" hidden>
       <h3>Follow up on selected entries</h3>
       <p class="muted">Review the prompt before copying. It includes selected item details and status, plus previous totals for shopping and holidays. Private notes and source URLs are not included automatically.</p>
@@ -168,6 +168,10 @@
       <p id="saved-setup-summary" class="privacy-note" hidden>Saved setup loaded. Review it under More details before running.</p>
       <details id="personalize-advanced"><summary>More details and saved setup</summary>
       <div id="personalize-fields" class="personalize-fields"></div>
+      <div id="career-context-option" hidden>
+        <label class="workspace-checkbox"><input id="career-context-use" type="checkbox"><span>Reuse my saved career details</span></label>
+        <p class="privacy-note">Includes saved target roles, location and experience only. Review before sharing with your AI.</p>
+      </div>
       <div id="setup-controls" hidden>
         <div class="dialog-actions"><button class="button secondary" type="button" id="save-setup">Save setup for next time</button><button class="text-button" type="button" id="forget-setup" hidden>Remove saved setup</button></div>
         <p class="privacy-note" id="setup-hint">Only the structured fields above are saved, not your current goal. Avoid sensitive information. Review saved details before reusing.</p>
