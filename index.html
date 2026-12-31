@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f1e8">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
-<meta name="description" content="Find and reuse AI prompts for the task at hand.">
+<meta name="description" content="Guided AI workflows for job searches, CVs, research and important decisions.">
 <title>One Shot | Better AI for everyday tasks</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
@@ -27,23 +27,24 @@
 <main class="shell">
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-content">
-      <h1 id="hero-title">What do you want to do?</h1>
-      <p class="intro" id="hero-intro">Find a workflow for the task at hand. Personalise it, then open it in your AI assistant.</p>
+      <h1 id="hero-title">Get more out of AI.</h1>
+      <p class="intro" id="hero-intro">Find better-fit jobs, improve your CV or research a decision with a ready-to-use workflow. No account needed.</p>
       <form method="post" action="about:blank" id="task-search" class="task-search">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
         <input id="search" type="search" aria-label="Search Shots by task, keyword or category" placeholder="e.g. Find a holiday within my budget">
         <kbd aria-hidden="true">/</kbd>
       </div>
-      <button class="button primary" type="submit">Find a Shot</button>
+      <button class="button primary" type="submit">Find a workflow</button>
       </form>
+      <p id="hero-how" class="hero-how">Describe your goal. Choose a workflow. Run it in your AI assistant.</p>
     </div>
   </section>
   <section id="recommendation" class="recommendation" aria-label="Best Shot match" hidden></section>
   <section id="library" class="library" aria-labelledby="library-title">
     <div id="category-navigation" class="category-navigation" hidden><a href="./" id="category-back">← All categories</a></div>
     <div class="library-heading"><h2 id="library-title" tabindex="-1">Explore categories</h2><p id="count" role="status"></p></div>
-    <div id="category-grid" class="category-grid" hidden></div>
+    
     <div id="personal-activity" class="personal-activity" hidden>
       <section id="saved-workflows-section" hidden><h3>Saved workflow setups</h3><div id="saved-workflow-list" class="activity-list"></div></section><section id="favorites-section" hidden><h3>Favourites</h3><div id="favorite-list" class="activity-list"></div></section>
       <section id="recent-section" hidden><div class="activity-heading"><h3>Recently used</h3><button class="text-button" id="clear-recent" type="button">Clear history</button></div><div id="recent-list" class="activity-list"></div><p id="activity-status" role="status"></p></section>
@@ -67,8 +68,9 @@
       <p class="community-status" id="community-status" role="status"></p>
     </div>
     <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
-    <div id="editorial-heading" class="editorial-heading" hidden><h3>Editor’s picks</h3><button id="browse-all" class="text-button" type="button">View all Shots →</button></div>
+    <div id="editorial-heading" class="editorial-heading" hidden><h3>Recommended workflows</h3><button id="browse-all" class="text-button" type="button">View all Shots →</button></div>
     <div class="shots" id="shots"></div>
+    <section id="category-section" hidden><h3>Browse by category</h3><div id="category-grid" class="category-grid"></div></section>
   </section>
 </main>
 <footer class="shell footer"><a class="brand" href="./"><span class="mark" aria-hidden="true">1</span> One Shot</a><p>Personal Shots are stored only in this browser. <button class="text-button" type="button" id="welcome-button">How it works</button> · <button class="text-button" type="button" id="privacy-button">Privacy &amp; data</button></p></footer>
@@ -160,22 +162,21 @@
     <p id="detail-description" class="muted"></p>
     <p id="detail-public-meta" class="muted" hidden></p>
     <section id="personalize-panel" class="personalize-panel" hidden>
-      <h3>Personalise your Shot</h3>
-      <p class="muted">Optional. Your answers stay in this browser until you choose to copy or open the prompt.</p>
+      <label for="task-brief">Describe your goal (optional)</label>
+      <textarea id="task-brief" rows="2" maxlength="2000" placeholder="Tell us what you need, in your own words."></textarea>
+      <p class="privacy-note">Your answers are not sent to One Shot. Review them before copying to your AI.</p>
+      <p id="saved-setup-summary" class="privacy-note" hidden>Saved setup loaded. Review it under More details before running.</p>
+      <details id="personalize-advanced"><summary>More details and saved setup</summary>
       <div id="personalize-fields" class="personalize-fields"></div>
       <div id="setup-controls" hidden>
         <div class="dialog-actions"><button class="button secondary" type="button" id="save-setup">Save setup for next time</button><button class="text-button" type="button" id="forget-setup" hidden>Remove saved setup</button></div>
-        <p class="privacy-note" id="setup-hint">Optional local storage. Avoid sensitive information. Review saved details before reusing.</p>
+        <p class="privacy-note" id="setup-hint">Only the structured fields above are saved, not your current goal. Avoid sensitive information. Review saved details before reusing.</p>
         <p id="setup-status" role="status"></p>
       </div>
-      <div class="dialog-actions"><button class="button secondary" id="apply-details" type="button">Apply details</button><button class="button secondary" id="reset-details" type="button">Reset details and prompt</button></div>
+      <div class="dialog-actions"><button class="button secondary" id="apply-details" type="button" hidden>Replace edited prompt with details</button><button class="button secondary" id="reset-details" type="button">Reset details and prompt</button></div>
+      </details>
     </section>
-    <section id="workspace-run-options" class="workspace-run-options" hidden>
-      <label class="workspace-checkbox"><input id="workspace-export-results" type="checkbox" checked><span>Ask AI for importable results</span></label>
-      <label id="workspace-tracker-option" class="workspace-checkbox" hidden><input id="workspace-include-tracker" type="checkbox"><span>Include my tracked jobs to avoid duplicates</span></label>
-      <p id="workspace-context-note" class="privacy-note"></p>
-      <button class="text-button" type="button" id="workspace-from-shot">Open workspace</button>
-    </section>
+    <section id="workflow-example" class="workflow-example" hidden><h3>What you can expect</h3><p id="workflow-example-text"></p><p class="privacy-note">Illustrative output format, not a verified result.</p></section>
     <label class="assistant-picker">Open with<select id="assistant-select"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
     <div class="launch-actions">
       <a class="button primary launch-link" id="launch-chat" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Copy &amp; open ChatGPT ↗</a>
@@ -183,6 +184,12 @@
       <button class="button secondary" id="favorite-shot" type="button" aria-pressed="false" hidden>Save favourite</button>
     </div>
     <p id="launch-note" class="privacy-note" role="status"></p>
+    <details id="workspace-run-options" class="workspace-run-options" hidden><summary>Track results in Workspace (optional)</summary>
+      <label class="workspace-checkbox"><input id="workspace-export-results" type="checkbox"><span>Ask AI for importable results</span></label>
+      <label id="workspace-tracker-option" class="workspace-checkbox" hidden><input id="workspace-include-tracker" type="checkbox"><span>Include my tracked jobs to avoid duplicates</span></label>
+      <p id="workspace-context-note" class="privacy-note"></p>
+      <button class="text-button" type="button" id="workspace-from-shot">Open workspace</button>
+    </details>
     <details id="workflow-checklist" class="workflow-checklist" hidden><summary>Before you act on AI results</summary><ul id="workflow-checklist-items"></ul><p class="privacy-note">One Shot does not verify the AI’s answers itself.</p></details>
     <details id="prompt-preview"><summary>View or edit prompt</summary>
       <textarea rows="8" id="detail-content" aria-label="Prompt preview and editor" spellcheck="false"></textarea>

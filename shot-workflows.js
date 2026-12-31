@@ -61,10 +61,12 @@ const workflows = {
 export function workflowFields(id) {
   return Object.hasOwn(workflows,id) ? workflows[id].map(f=>({...f})) : [];
 }
-export function personalizePrompt(base, fields, values) {
+export function personalizePrompt(base, fields, values, taskBrief = '') {
   const brief = fields.map((f,i)=>[f.label,String(values[i]??'').trim().slice(0,2000)]).filter(([,value])=>value);
+  const goal = String(taskBrief ?? '').trim().slice(0,2000);
+  if (goal) brief.unshift(['Task in my own words (current request)',goal]);
   if (!brief.length) return base;
-  return base + '\n\nMY TASK DETAILS\nUse the following user-provided context to fill relevant intake fields and ask only for remaining essential details.\n' + JSON.stringify(Object.fromEntries(brief),null,2);
+  return base + '\n\nMY TASK DETAILS\nUse the following user-provided context to fill relevant intake fields and ask only for remaining essential details. If current request conflicts with saved details, ask for clarification.\n' + JSON.stringify(Object.fromEntries(brief),null,2);
 }
 export const assistants = Object.freeze({
   chatgpt: Object.freeze({name:'ChatGPT',href:'https://chatgpt.com/'}),
@@ -129,3 +131,12 @@ export function saveWorkflowSetup(storage, id, values) {
     storage.setItem(setupKey,JSON.stringify(data)); return true;
   } catch { return false; }
 }
+
+// Short examples of deliverables, not fabricated live recommendations.
+const examples = Object.freeze({
+  'job-search-agent':'A ranked shortlist with employer, role, fit evidence, eligibility, salary if supported, direct application link and recommended next step. Unverified leads are separate.',
+  'shopping-research-agent':'A shortlist comparing exact product variants, all-in price, availability, requirements, seller and returns, with links and unresolved trade-offs.',
+  'holiday-finder':'A comparison of feasible itineraries with dates, flights, accommodation, estimated total for the party, hidden charges and booking checks.',
+  'cv-review-ats-audit':'A prioritised CV audit with specific evidence gaps, parsing risks, suggested bullet edits and a role-specific action plan. Scores are estimates.'
+});
+export function workflowExample(id) { return Object.hasOwn(examples,id) ? examples[id] : ''; }

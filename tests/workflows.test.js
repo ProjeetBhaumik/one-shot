@@ -72,3 +72,18 @@ test('flagship local setups are explicitly saved, retained independently, bounde
   assert.ok(readWorkflowSetup(storage,holiday));
   map.set(setupKey,'broken');assert.equal(saveWorkflowSetup(storage,shopping,['test']),false);assert.equal(map.get(setupKey),'broken');
 });
+
+test('a free-text search brief is bounded, included without duplicate entry, and never eligible for URL prefill',()=>{
+  const base='Original';
+  const fields=workflowFields('shopping-research-agent');
+  const brief='Help me find a £700 laptop that can run CAD';
+  const result=personalizePrompt(base,fields,[],brief);
+  assert.ok(result.includes(brief));
+  assert.ok(!result.includes('What are you buying?'));
+  assert.equal(chatLaunch(result,base).href,'https://chatgpt.com/');
+  assert.equal(personalizePrompt(base,fields,[],'  '),base);
+  const long=personalizePrompt(base,fields,[],'x'.repeat(2500));
+  assert.ok(long.includes('x'.repeat(2000)));
+  assert.ok(!long.includes('x'.repeat(2001)));
+  assert.match(personalizePrompt(base,fields,['Old product'],brief),/conflicts with saved details/);
+});

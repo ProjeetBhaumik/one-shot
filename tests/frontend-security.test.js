@@ -61,3 +61,13 @@ test('username save feedback is next to the form and success requires matching s
   assert.match(app, /aliasStatus\.textContent = 'Username saved/);
   assert.match(app, /aliasStatus\.textContent=error\.message/);
 });
+
+test('first-use workflow retains task context locally and launches before optional workspace configuration',()=>{
+  assert.match(app,/openShot\(shot, button, view === 'discover' \? search.value : ''\)/);
+  assert.match(app,/taskBrief\.addEventListener\('input',detailsChanged\)/);
+  assert.match(app,/taskBrief\.value='';promptText\.value=''/);
+  assert.match(app,/workspaceFormat\.checked=false;workspaceTracker\.checked=false/);
+  assert.match(html,/<details id="personalize-advanced">/);
+  assert.ok(html.indexOf('id="launch-chat"') < html.indexOf('id="workspace-run-options"'));
+  assert.doesNotMatch(app,/if\(shouldShowWelcome/);
+});

@@ -2,10 +2,10 @@ import { firstShot } from './seed.js';
 import { rankShots } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
-import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,readWorkflowSetup,saveWorkflowSetup} from './shot-workflows.js';
+import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup} from './shot-workflows.js';
 import {workspaceKind,readWorkspace,workspacePrompt} from './workspace.js';
 import {initWorkspace} from './workspace-ui.js';
-import {shouldShowWelcome,rememberWelcome} from './onboarding.js';
+import {rememberWelcome} from './onboarding.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
 
 const builtInShots = [firstShot, ...starterShots];
@@ -114,12 +114,13 @@ function setView(next, focus = true) {
   for (const [tab, name] of [[discoverTab, 'discover'], [privateTab, 'private'], [communityTab, 'community']]) {
     tab.setAttribute('aria-pressed', String(view === name));
   }
-  document.querySelector('#hero-title').textContent = personal ? 'My Shots' : community ? 'Community' : 'What do you want to do?';
+  document.querySelector('#hero-title').textContent = personal ? 'My Shots' : community ? 'Community' : 'Get more out of AI.';
   document.querySelector('#hero-intro').textContent = personal
     ? 'Your own prompts, ready whenever you need them.'
     : community ? 'Explore prompts shared by other people.'
-    : 'Find a workflow for the task at hand. Personalise it, then open it in your AI assistant.';
+    : 'Find better-fit jobs, improve your CV or research a decision with a ready-to-use workflow. No account needed.';
   document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Explore Shots';
+  document.querySelector('#hero-how').hidden = personal || community;
   privateTools.hidden = !personal;
   communityTools.hidden = !community;
   privateStatus.textContent = '';
@@ -155,7 +156,7 @@ function makeCard(shot) {
   card.querySelector('.shot-description').textContent = shot.description;
   const button = card.querySelector('button');
   button.setAttribute('aria-label', 'View Shot: ' + shot.title);
-  button.addEventListener('click', () => openShot(shot, button));
+  button.addEventListener('click', () => openShot(shot, button, view === 'discover' ? search.value : ''));
   return card;
 }
 
@@ -170,17 +171,17 @@ function clearCategoryUrl() {
 function renderDiscovery(groups, selected, searching) {
   const home = view === 'discover' && !selected && !searching && !browseAll;
   const grid = document.querySelector('#category-grid');
-  grid.hidden = !home;
+  document.querySelector('#category-section').hidden = !home;
   grid.replaceChildren();
   document.querySelector('#editorial-heading').hidden = !home;
   document.querySelector('#category-navigation').hidden = view !== 'discover' || home;
   filters.hidden = view === 'discover';
   if (view !== 'discover') return false;
-  document.querySelector('#library-title').textContent = searching ? 'Search results' : selected ? selected.name : browseAll ? 'All Shots' : 'Explore categories';
+  document.querySelector('#library-title').textContent = searching ? 'Search results' : selected ? selected.name : browseAll ? 'All Shots' : 'Start with a task';
   for (const group of home ? groups : []) {
     const link = document.createElement('a');
     link.className = 'category-card';
-    link.href = '?category=' + encodeURIComponent(group.id);
+    link.href = group.shots.length === 1 ? '?shot=' + encodeURIComponent(group.shots[0].id) : '?category=' + encodeURIComponent(group.id);
     const label = document.createElement('span');
     label.className = 'category-name';
     label.textContent = group.name;
@@ -189,7 +190,7 @@ function renderDiscovery(groups, selected, searching) {
     description.textContent = group.description;
     const meta = document.createElement('span');
     meta.className = 'category-meta';
-    meta.textContent = group.shots.length + (group.shots.length === 1 ? ' Shot' : ' Shots') + '  →';
+    meta.textContent = 'Explore →';
     link.append(label,description,meta);
     grid.append(link);
   }
@@ -242,7 +243,7 @@ function render() {
 
   const options = categoryList([...builtInShots, ...shots]).map(category => Object.assign(document.createElement('option'), { value: category }));
   document.querySelector('#categories').replaceChildren(...options);
-  document.querySelector('#count').textContent = results.length + (results.length === 1 ? ' Shot' : ' Shots');
+  document.querySelector('#count').textContent = categoryHome ? '' : results.length + (results.length === 1 ? ' workflow' : ' workflows');
 
   const displayed = categoryHome ? shots.filter(shot=>featuredIds.includes(shot.id)) : results;
   cards.replaceChildren(...displayed.map(makeCard));
@@ -296,17 +297,18 @@ function shotStatus(status) {
   return ({pending: 'Pending moderation', published: 'Published', rejected: 'Not approved', withdrawn: 'Withdrawn'})[status] || 'Submission';
 }
 
-function openShot(shot, trigger) {
+function openShot(shot, trigger, brief = '') {
   currentShot = shot;
   focusReturn = trigger;
   copyStatus.textContent = '';
+  detail.scrollTop=0;
   document.querySelector('#detail-title').textContent = shot.title;
   document.querySelector('#detail-category').textContent = shot.category;
   document.querySelector('#detail-description').textContent = shot.description;
   promptText.value = shot.content;
   document.querySelector('#prompt-preview').open = false;
   lastPersonalized='';
-  setupPersonalization(shot);
+  setupPersonalization(shot,brief);
   updateLaunch();
   updateFavorite();
   const personal = isPrivateShot(shot);
@@ -345,6 +347,9 @@ assistantSelect.addEventListener('change',()=>{
 });
 const personalPanel = document.querySelector('#personalize-panel');
 const personalFields = document.querySelector('#personalize-fields');
+const taskBrief = document.querySelector('#task-brief');
+const advancedDetails = document.querySelector('#personalize-advanced');
+const applyDetailsButton = document.querySelector('#apply-details');
 const setupControls = document.querySelector('#setup-controls');
 const setupStatus = document.querySelector('#setup-status');
 const forgetSetup = document.querySelector('#forget-setup');
@@ -359,6 +364,7 @@ function changeSetup(remove=false){
   let saved=false;try{saved=saveWorkflowSetup(localStorage,id,values);}catch{/* storage unavailable */}
   if(!saved){setupStatus.textContent='Could not update the saved setup.';return;}
   forgetSetup.hidden=remove;
+  document.querySelector('#saved-setup-summary').hidden=remove;
   setupStatus.textContent=remove?'Saved setup removed.':'Setup saved in this browser. Review it before your next run.';
 }
 document.querySelector('#save-setup').addEventListener('click',()=>changeSetup());
@@ -429,7 +435,7 @@ function currentWorkspaceKind(shot=currentShot){
   return shot&&builtInIds.has(shot.id)&&!publicShotRecords.has(shot)?workspaceKind(shot.id):null;
 }
 function preparedPrompt(shot){
-  const base=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value));
+  const base=personalizePrompt(shot.content,activeFields,activeInputs.map(input=>input.value),activeFields.length?taskBrief.value:'');
   return workspacePrompt(base,currentWorkspaceKind(shot),{format:workspaceFormat.checked,tracker:workspaceTracker.checked?activeTracker:[]});
 }
 function workspaceNote(){
@@ -443,7 +449,7 @@ function refreshPreparedPrompt(){
 }
 function configureWorkspace(shot){
   const kind=currentWorkspaceKind(shot);
-  activeTracker=[];workspaceFormat.checked=true;workspaceTracker.checked=false;
+  activeTracker=[];workspaceFormat.checked=false;workspaceTracker.checked=false;workspaceOptions.open=false;
   workspaceOptions.hidden=!kind;
   document.querySelector('#workspace-tracker-option').hidden=kind!=='jobs';
   if(kind)workspaceNote();
@@ -468,19 +474,26 @@ const workspaceUi=initWorkspace({runWorkflow(id){
     detail.close();
   }
   openShot(shot,workspaceButton);
+  if(currentWorkspaceKind(shot)){workspaceFormat.checked=true;workspaceOptions.open=true;refreshPreparedPrompt();}
 }});
 workspaceButton.addEventListener('click',()=>workspaceUi.open());
 document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
   const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
 });
-function setupPersonalization(shot){
+function setupPersonalization(shot,brief){
   configureWorkspace(shot);
   activeFields=builtInIds.has(shot.id)?workflowFields(shot.id):[];
   activeInputs=[];personalFields.replaceChildren();
   personalPanel.hidden=!activeFields.length;
+  taskBrief.value=activeFields.length?String(brief??'').trim().slice(0,2000):'';
+  advancedDetails.open=false;applyDetailsButton.hidden=true;
+  const example=builtInIds.has(shot.id)?workflowExample(shot.id):'';
+  document.querySelector('#workflow-example').hidden=!example;
+  document.querySelector('#workflow-example-text').textContent=example;
   const flagship=builtInIds.has(shot.id)&&flagshipIds.includes(shot.id);
   const saved=flagship?localSetup(shot.id):null;
   setupControls.hidden=!flagship;forgetSetup.hidden=!saved;
+  document.querySelector('#saved-setup-summary').hidden=!saved;
   setupStatus.textContent=saved?'Saved setup loaded. Check that your dates and requirements are still current.':'';
   const checks=flagship?workflowChecklist(shot.id):[];
   setupChecklist.hidden=!checks.length;setupChecklist.open=false;
@@ -494,17 +507,23 @@ function setupPersonalization(shot){
     if(field.multiline)input.rows=2;
     input.value=saved?.[activeInputs.length]??'';
     label.append(input);personalFields.append(label);activeInputs.push(input);
-    input.addEventListener('input',()=>{
-      if(promptText.value===currentShot.content||promptText.value===lastPersonalized){
-        refreshPreparedPrompt();
-      }else launchNote.textContent='Your prompt has manual edits. Apply details to update it, or keep your edited prompt.';
-    });
+    input.addEventListener('input',detailsChanged);
   }
-  if(saved||currentWorkspaceKind(shot)){
+  if(saved||taskBrief.value||currentWorkspaceKind(shot)){
     lastPersonalized=preparedPrompt(shot);
     promptText.value=lastPersonalized;
   }
 }
+function detailsChanged(){
+  if(!currentShot||!activeFields.length)return;
+  if(promptText.value===currentShot.content||promptText.value===lastPersonalized){
+    refreshPreparedPrompt();applyDetailsButton.hidden=true;
+  }else{
+    advancedDetails.open=true;applyDetailsButton.hidden=false;
+    launchNote.textContent='Your manual prompt edits are preserved. Replace them with the updated details only if you choose.';
+  }
+}
+taskBrief.addEventListener('input',detailsChanged);
 function updateLaunch(){
   if(!currentShot)return;
   const original=builtInShots.find(s=>s.id===currentShot.id);
@@ -523,14 +542,14 @@ function applyDetails(){
   // Preview edits are not silently overwritten by form changes.
   if(promptText.value!==currentShot.content&&promptText.value!==lastPersonalized&&!window.confirm('Replace your current prompt edits with these details?'))return;
   promptText.value=personalized;lastPersonalized=personalized;
-  updateLaunch();launchNote.textContent='Details applied. Review your prompt or open ChatGPT.';
+  applyDetailsButton.hidden=true;updateLaunch();launchNote.textContent='Details applied. Review your prompt or open ChatGPT.';
 }
 let lastPersonalized='';
 document.querySelector('#apply-details').addEventListener('click',applyDetails);
 document.querySelector('#reset-details').addEventListener('click',()=>{
   if(!currentShot)return;
   if(promptText.value!==currentShot.content&&!window.confirm('Reset the current prompt and remove your entered details?'))return;
-  activeInputs.forEach(input=>input.value='');configureWorkspace(currentShot);refreshPreparedPrompt();
+  activeInputs.forEach(input=>input.value='');taskBrief.value='';configureWorkspace(currentShot);refreshPreparedPrompt();applyDetailsButton.hidden=true;
 });
 promptText.addEventListener('input',updateLaunch);
 function selectPrompt(message){
@@ -691,7 +710,7 @@ for (const button of document.querySelectorAll('[data-close]')) {
 detail.addEventListener('close', () => {
   if(detail.open)return;
   clearPublicUrl();
-  personalFields.replaceChildren();activeFields=[];activeInputs=[];promptText.value='';launchChat.href='https://chatgpt.com/';
+  personalFields.replaceChildren();activeFields=[];activeInputs=[];taskBrief.value='';promptText.value='';launchChat.href='https://chatgpt.com/';
   historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
   lastPersonalized='';activeTracker=[];workspaceTracker.checked=false;currentShot=null;
   renderActivity();
@@ -1540,7 +1559,7 @@ async function openDeepLink() {
 }
 
 render();
-try { if(shouldShowWelcome(localStorage,location.href)) welcomeDialog.showModal(); } catch { /* onboarding must never block the site */ }
+// The optional guide is available from the footer; never interrupt first use.
 void refreshAccount();
 void openDeepLink();
 

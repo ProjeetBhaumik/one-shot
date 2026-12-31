@@ -407,3 +407,21 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .workspace-research-history summary { cursor:pointer;font:700 13px/1.5 var(--mono); }
 .workspace-research-entry { border-left:2px solid var(--line);padding:4px 8px;margin:6px 0; }
 #workspace-update-only { margin:8px 0; }
+
+/* Outcome-first discovery and progressive workflow setup. */
+.hero { padding-block: clamp(30px,5vw,60px) 30px; }
+.hero-how { color:var(--muted);font-size:13px;margin:12px 0 0; }
+#category-section { margin-top:32px;border-top:1px solid var(--ink);padding-top:16px; }
+#category-section > h3 { font:400 27px/1.15 var(--serif);letter-spacing:-.04em; }
+#editorial-heading { border-top:0;padding-top:0; }
+#community-tab { color:var(--muted); }
+#task-brief { width:100%;padding:10px;border:1px solid var(--ink);background:var(--field);font:400 16px/1.5 system-ui,sans-serif; }
+#personalize-advanced, #workspace-run-options { margin:10px 0; }
+#personalize-advanced summary, #workspace-run-options summary { cursor:pointer;font:700 13px/1.4 var(--mono);padding:8px 0; }
+#personalize-advanced[open] .personalize-fields { margin-top:10px; }
+#personalize-panel { margin-bottom:10px; }
+#detail .assistant-picker { margin-top:10px; }
+#launch-chat { flex:1; }
+.workflow-example { border-left:3px solid var(--ink);padding:12px 14px;margin:14px 0;background:var(--field); }
+.workflow-example p { margin:0 0 5px;font-size:14px; }
+.workflow-example .privacy-note { margin:0;font-size:12px; }
