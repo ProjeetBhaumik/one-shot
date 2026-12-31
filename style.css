@@ -399,3 +399,11 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .workspace-cost-status { font-size:13px; }
 @media(max-width:720px){.workspace-cost-cards{grid-template-columns:1fr;}}
 @media(max-width:420px){.workspace-cost-controls,.workspace-cost-fields{grid-template-columns:1fr;}}
+
+.workspace-update-preview { border:1px solid var(--line);padding:10px;background:var(--field);list-style:none; }
+.workspace-update-preview .workspace-checkbox { margin:0 0 6px; }
+.workspace-update-preview span { margin:3px 0; }
+.workspace-research-history { margin:10px 0; font-size:13px; }
+.workspace-research-history summary { cursor:pointer;font:700 13px/1.5 var(--mono); }
+.workspace-research-entry { border-left:2px solid var(--line);padding:4px 8px;margin:6px 0; }
+#workspace-update-only { margin:8px 0; }

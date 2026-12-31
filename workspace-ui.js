@@ -1,10 +1,11 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
   const byId=id=>document.getElementById(id);
   const dialog=byId('workspace-dialog'), tabs=byId('workspace-tabs'), list=byId('workspace-list'), editor=byId('workspace-editor'), importPanel=byId('workspace-import-panel');
   const notice=byId('workspace-status'), editorNotice=byId('workspace-editor-status'), importNotice=byId('workspace-import-status'), importText=byId('workspace-import-text');
+  const onlyUpdates=byId('workspace-update-only');
   const filter=byId('workspace-filter'), statusFilter=byId('workspace-status-filter'), compare=byId('workspace-compare');
   const recheck=byId('workspace-recheck'),recheckLabel=byId('workspace-recheck-label');
   const followup=byId('workspace-followup-panel'),followupActions=byId('workspace-followup-actions'),followupText=byId('workspace-followup-text'),followupStatus=byId('workspace-followup-status');
@@ -19,7 +20,7 @@ export function initWorkspace({runWorkflow}) {
   function load(){return readWorkspace(localStorage);}
   function showError(target,error){target.textContent=error instanceof Error?error.message:'Workspace unavailable.';}
   function clearEditor(){editing=null;editor.reset();editor.hidden=true;editorNotice.textContent='';}
-  function clearImport(){pending=null;importText.value='';importPanel.hidden=true;importNotice.textContent='';byId('workspace-import-preview').replaceChildren();byId('workspace-import-confirm').disabled=true;}
+  function clearImport(){pending=null;importText.value='';onlyUpdates.checked=false;importPanel.hidden=true;importNotice.textContent='';byId('workspace-import-preview').replaceChildren();byId('workspace-import-confirm').disabled=true;}
   function confirmDiscard(){return (editor.hidden&&importPanel.hidden)||window.confirm('Discard the unsaved workspace form?');}
   function options(select,values,all=false){select.replaceChildren(...(all?['All statuses',...values]:values).map(value=>new Option(value,all&&value==='All statuses'?'':value)));}
   function setKind(next){
@@ -135,6 +136,27 @@ export function initWorkspace({runWorkflow}) {
       card.append(element('p',record.checkedOn?'Checked date supplied: '+record.checkedOn:'Not independently verified','workspace-meta'));
       const warnings=researchWarnings(record);if(warnings.length)card.append(element('p','Recheck: '+warnings.join(' · '),'workspace-warning'));
       if(record.notes)card.append(element('p',record.notes,'workspace-notes'));
+      if(record.researchHistory.length){
+        const history=element('details',undefined,'workspace-research-history');
+        history.append(element('summary','Research history ('+record.researchHistory.length+')'));
+        for(const entry of record.researchHistory.slice().reverse()){
+          const row=element('div',undefined,'workspace-research-entry');
+          row.append(element('p',[entry.checkedOn||'Date not recorded',entry.cost||'Cost not confirmed'].join(' · '),'workspace-meta'));
+          if(entry.evidence)row.append(element('p',entry.evidence,'workspace-notes'));
+          if(entry.url){const link=element('a','Source at time of update','text-button');link.href=entry.url;link.target='_blank';link.rel='noopener noreferrer';row.append(link);}
+          history.append(row);
+        }
+        history.append(button('Clear research history',()=>{
+          if(!window.confirm('Remove the saved research history for this entry? The current fields and personal notes will remain.'))return;
+          try{
+            const latest=load();
+            if(JSON.stringify(latest.find(r=>r.id===record.id))!==JSON.stringify(record))throw new Error('This record changed. Reopen it first.');
+            writeWorkspace(localStorage,latest.map(r=>r.id===record.id?{...r,researchHistory:[],updatedAt:new Date().toISOString()}:r));
+            render();notice.textContent='Research history cleared.';
+          }catch(error){showError(notice,error);}
+        }));
+        card.append(history);
+      }
       const actions=element('div',undefined,'workspace-record-actions');
       if(record.url){const link=element('a','Open source','text-button');link.href=record.url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}
       actions.append(button('Edit',()=>startEdit(record)),button('Remove',()=>remove(record)));
@@ -161,31 +183,59 @@ export function initWorkspace({runWorkflow}) {
   byId('workspace-editor-cancel').addEventListener('click',()=>{clearEditor();byId('workspace-add').focus();});
   byId('workspace-import').addEventListener('click',()=>{if(!confirmDiscard())return;clearEditor();clearImport();importPanel.hidden=false;importText.focus();});
   byId('workspace-import-cancel').addEventListener('click',()=>{clearImport();byId('workspace-import').focus();});
-  importText.addEventListener('input',()=>{pending=null;byId('workspace-import-confirm').disabled=true;byId('workspace-import-preview').replaceChildren();importNotice.textContent='';});
+  function invalidateImport(){pending=null;byId('workspace-import-confirm').disabled=true;byId('workspace-import-preview').replaceChildren();importNotice.textContent='';}
+  importText.addEventListener('input',invalidateImport);
+  onlyUpdates.addEventListener('change',invalidateImport);
+  function readyToSave(){
+    byId('workspace-import-confirm').disabled=!pending||(!pending.added.length&&!pending.selected.size);
+  }
   function previewImport(){
-    pending=null;byId('workspace-import-confirm').disabled=true;const preview=byId('workspace-import-preview');preview.replaceChildren();
+    invalidateImport();const preview=byId('workspace-import-preview');
     try{
-      const parsed=parseAIRecords(kind,importText.value);const plan=planImport(load(),parsed);pending={text:importText.value,parsed,plan};
-      importNotice.textContent=plan.added.length+' new, '+plan.duplicates.length+' possible duplicates skipped. Check each entry before saving.';
-      for(const item of plan.added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);}
-      for(const {item,match} of plan.duplicates)preview.append(element('li','Skipped possible duplicate: '+item.title+' / '+match.title));
-      byId('workspace-import-confirm').disabled=!plan.added.length;
+      const parsed=parseAIRecords(kind,importText.value);const plan=planResearchImport(load(),parsed);
+      const added=onlyUpdates.checked?[]:plan.added;
+      pending={text:importText.value,parsed,plan,added,onlyUpdates:onlyUpdates.checked,selected:new Set()};
+      importNotice.textContent=added.length+' new, '+plan.updates.length+' eligible research updates, '+(plan.skipped.length+(onlyUpdates.checked?plan.added.length:0))+' skipped. Updates are off until you select them.';
+      for(const item of added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);}
+      for(const {item,match} of plan.updates){
+        const li=element('li',undefined,'workspace-update-preview'),label=element('label',undefined,'workspace-checkbox');
+        const checkbox=document.createElement('input');checkbox.type='checkbox';
+        label.append(checkbox,document.createTextNode('Update '+match.title));li.append(label);
+        li.append(element('span',[match.source,match.location,match.reference].filter(Boolean).join(' · ')),element('span','Status stays '+match.status+'; personal notes stay unchanged.'));
+        for(const [field,name] of [['cost',params().cost],['checkedOn','Checked date'],['url','Source']]){
+          li.append(element('span',name+': '+(match[field]||'Not recorded')+' → '+(item[field]||'Not confirmed')));
+        }
+        li.append(element('span','New evidence: '+item.notes));
+        checkbox.addEventListener('change',()=>{if(!pending)return;if(checkbox.checked)pending.selected.add(match.id);else pending.selected.delete(match.id);readyToSave();});
+        preview.append(li);
+      }
+      for(const {item,reason} of plan.skipped)preview.append(element('li','Skipped: '+item.title+'. '+reason));
+      if(onlyUpdates.checked)for(const item of plan.added)preview.append(element('li','Skipped unmatched entry: '+item.title));
+      readyToSave();
     }catch(error){showError(importNotice,error);}
   }
   byId('workspace-preview').addEventListener('click',previewImport);
   byId('workspace-import-confirm').addEventListener('click',()=>{
-    if(!pending||pending.text!==importText.value)return;
+    if(!pending||pending.text!==importText.value||pending.onlyUpdates!==onlyUpdates.checked)return;
     try{
-      const records=load(),plan=planImport(records,pending.parsed);
+      const records=load(),plan=planResearchImport(records,pending.parsed);
       if(JSON.stringify(plan)!==JSON.stringify(pending.plan)){previewImport();importNotice.textContent='Saved records changed. Review the updated preview before importing.';return;}
-      const newRecords=plan.added.map(item=>makeRecord(kind,item,crypto.randomUUID()));writeWorkspace(localStorage,[...records,...newRecords]);
-      clearImport();render();notice.textContent=newRecords.length+' entries saved. '+plan.duplicates.length+' possible duplicates skipped; imported entries are marked Saved.';byId('workspace-import').focus();
+      const updated=applyResearchUpdates(records,plan,[...pending.selected]);
+      const newRecords=pending.added.map(item=>makeRecord(kind,item,crypto.randomUUID()));
+      const count=pending.selected.size;const skipped=plan.skipped.length+plan.updates.length-count+(pending.onlyUpdates?plan.added.length:0);
+      writeWorkspace(localStorage,[...updated,...newRecords]);
+      clearImport();render();notice.textContent=newRecords.length+' new entries saved, '+count+' research updates applied, '+skipped+' skipped. Existing statuses and personal notes are unchanged.';byId('workspace-import').focus();
     }catch(error){showError(importNotice,error);}
+  });
+  byId('workspace-followup-import').addEventListener('click',()=>{
+    if(!confirmDiscard())return;
+    clearEditor();clearImport();clearFollowup();importPanel.hidden=false;onlyUpdates.checked=true;importText.focus();
   });
   byId('workspace-cost-start').addEventListener('click',()=>{if(!costPanel.hidden){costPanel.querySelector('select')?.focus();}});
   byId('workspace-followup-start').addEventListener('click',()=>{
     try{
       followupText.value=workspaceFollowupPrompt(kind,load().filter(r=>r.kind===kind&&checked.has(r.id)));
+      byId('workspace-followup-import').hidden=kind==='cv';
       const assistant=assistantFor(byId('assistant-select').value),link=byId('workspace-followup-open');
       link.href=assistant.href;link.textContent='Open '+assistant.name;followup.hidden=false;followupStatus.textContent='';followupText.focus();
     }catch(error){showError(notice,error);}
@@ -201,7 +251,7 @@ export function initWorkspace({runWorkflow}) {
   });
   const backupInput=byId('workspace-backup-file');byId('workspace-restore').addEventListener('click',()=>backupInput.click());
   backupInput.addEventListener('change',async()=>{
-    try{const file=backupInput.files?.[0];if(!file)return;if(file.size>2000000)throw new Error('Backup exceeds 2 MB.');const text=await file.text();
+    try{const file=backupInput.files?.[0];if(!file)return;if(file.size>maxBackupSize)throw new Error('Backup exceeds 12 MB.');const text=await file.text();
       const result=restoreWorkspace(load(),text);if(!window.confirm('Restore '+result.added+' entries? Existing IDs will be skipped.'))return;
       writeWorkspace(localStorage,result.records);render();notice.textContent=result.added+' restored; '+result.skipped+' existing IDs skipped.';
     }catch(error){showError(notice,error);}finally{backupInput.value='';}

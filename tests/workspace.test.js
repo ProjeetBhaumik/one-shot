@@ -118,3 +118,64 @@ test('all-in cost calculation uses exact minor units and compares only complete 
   assert.throws(()=>compareCosts('GBP','-1',[{}]),/budget/);
   assert.throws(()=>compareCosts('GBP','',Array(5).fill({})),/Select/);
 });
+
+test('research updates require explicit choice, preserve status and notes, and retain price evidence history',async()=>{
+  const {planResearchImport,applyResearchUpdates}=await import('../workspace.js');
+  const original=makeRecord('shopping',{title:'Example model',source:'Example retailer',location:'Blue 128 GB',reference:'SKU123',cost:'GBP 120',checkedOn:'2026-01-01',url:'https://example.com/item',notes:'Private decision',status:'Watch'},'example',now);
+  const [incoming]=parseAIRecords('shopping',JSON.stringify([{...original,cost:'GBP 100',checkedOn:'2026-01-03',notes:'Public current offer',status:'Purchased'}]));
+  const plan=planResearchImport([original],[incoming],'2026-01-03');
+  assert.equal(plan.added.length,0);assert.equal(plan.updates.length,1);
+  assert.deepEqual(applyResearchUpdates([original],plan,[],now),[original]);
+  const updated=applyResearchUpdates([original],plan,['example'],'2026-01-03T00:00:00Z')[0];
+  assert.equal(updated.status,'Watch');assert.equal(updated.notes,'Private decision');
+  assert.equal(updated.cost,'GBP 100');assert.equal(updated.createdAt,original.createdAt);
+  assert.deepEqual(updated.researchHistory.map(e=>e.cost),['GBP 120','GBP 100']);
+  assert.equal(updated.researchHistory[1].evidence,'Public current offer');
+  assert.equal(planResearchImport([updated],[incoming],'2026-01-03').updates.length,0);
+  assert.throws(()=>applyResearchUpdates([updated],plan,['example'],now),/changed/);
+  assert.throws(()=>applyResearchUpdates([original],plan,['unknown'],now),/selection/);
+  const manuallyEdited=updateRecord([updated],updated,{...updated,status:'Purchased'},now)[0];
+  assert.deepEqual(manuallyEdited.researchHistory,updated.researchHistory);
+  assert.deepEqual(restoreWorkspace([],backupWorkspace([manuallyEdited])).records,[manuallyEdited]);
+  const storage=store();const {researchHistory,...legacy}=original;
+  storage.setItem(workspaceKey,JSON.stringify([legacy]));assert.deepEqual(readWorkspace(storage),[original]);
+});
+
+test('rechecks fail closed on ambiguous matches, incomplete identity, repeat input, stale or future evidence',async()=>{
+  const {planResearchImport,applyResearchUpdates}=await import('../workspace.js');
+  const saved=job('one',{checkedOn:'2026-01-03',status:'Applied',cost:'Old salary'});
+  const fresh={...saved,checkedOn:'2026-01-04',url:'https://example.com/current',notes:'New evidence',cost:''};
+  const check=(records,entries)=>planResearchImport(records,entries,'2026-01-04');
+  for(const incoming of [
+    {...fresh,title:'Different role'}, {...fresh,reference:''}, {...fresh,location:''},
+    {...fresh,checkedOn:'2026-01-02'}, {...fresh,checkedOn:'2026-01-05'},
+    {...fresh,checkedOn:''}, {...fresh,url:''}, {...fresh,notes:''}, {...fresh,notes:'x'.repeat(1001)}
+  ])assert.equal(check([saved],[incoming]).updates.length,0,JSON.stringify(incoming));
+  assert.equal(check([saved,job('two')],[fresh]).updates.length,0);
+  assert.equal(check([saved],[fresh,fresh]).updates.length,0);
+  const applied=applyResearchUpdates([saved],check([saved],[fresh]),['one'],now)[0];
+  assert.equal(applied.cost,'');assert.equal(applied.researchHistory[0].cost,'Old salary');
+  assert.equal(applied.status,'Applied');
+  const noVariant=makeRecord('shopping',{title:'Example',source:'Example shop',reference:'SKU',url:'https://example.com/x'},'item',now);
+  assert.equal(check([noVariant],[{...noVariant,checkedOn:'2026-01-04',notes:'Evidence'}]).updates.length,0);
+  const cv=makeRecord('cv',{title:'CV review',source:'Example company'},'cv',now);
+  assert.equal(check([cv],[{...cv,checkedOn:'2026-01-04',url:'https://example.com/x'}]).updates.length,0);
+});
+
+test('research history is bounded and is not copied to assistant prompts',async()=>{
+  const {planResearchImport,applyResearchUpdates}=await import('../workspace.js');
+  let record=job('one',{notes:'PERSONAL_SECRET',checkedOn:'2026-01-01'});
+  for(let day=2;day<=6;day++){
+    const date='2026-01-0'+day;
+    const input={...record,checkedOn:date,cost:'Salary '+day,url:'https://example.com/x',notes:'PRIVATE_HISTORICAL_EVIDENCE '+day};
+    const plan=planResearchImport([record],[input],date);
+    record=applyResearchUpdates([record],plan,['one'],date+'T00:00:00Z')[0];
+  }
+  assert.equal(record.researchHistory.length,3);
+  assert.deepEqual(record.researchHistory.map(r=>r.checkedOn),['2026-01-04','2026-01-05','2026-01-06']);
+  const prompt=workspaceFollowupPrompt('jobs',[record]);
+  assert.match(prompt,/OPTIONAL ONE SHOT RESEARCH UPDATE/);
+  assert.doesNotMatch(prompt,/PRIVATE_HISTORICAL_EVIDENCE|PERSONAL_SECRET|https:\/\/example.com\/x/);
+  const invalid={...record,researchHistory:[{cost:'1',url:'javascript:alert(1)',checkedOn:'2026-01-01',evidence:''}]};
+  assert.throws(()=>writeWorkspace(store(),[invalid]),/HTTPS/);
+});
