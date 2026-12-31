@@ -103,3 +103,11 @@ export function rankShots(query, shots) {
   const best = results[0]?.score ?? 0;
   return best >= 10 ? results.filter(result=>result.score >= best * 0.45) : results;
 }
+
+// Promote at most one match on explicit discovery submission. Browsing and
+// private/community searches retain their ordinary list and never duplicate cards.
+export function splitSearchResults(results, promote) {
+  return promote && results.length
+    ? {recommended: results[0], remaining: results.slice(1)}
+    : {recommended: null, remaining: results};
+}

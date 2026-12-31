@@ -1,5 +1,5 @@
 import { firstShot } from './seed.js';
-import { rankShots } from './retrieval.js';
+import { rankShots, splitSearchResults } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
 import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup,careerContext,withCareerContext} from './shot-workflows.js';
@@ -215,15 +215,18 @@ function render() {
   searchPlaceholder.setExamples(view === 'discover' ? discoverSearchExamples(shots, selected) :
     [view === 'private' ? 'Search your private prompts' : 'Search public Shots']);
   if (view !== 'discover' && !categories.some(category => normalize(category) === activeCategory)) activeCategory = '';
-  renderRecommendation(shots);
   const categoryMatches = view === 'discover' ? selected?.shots ?? shots : shots.filter(shot=>!activeCategory||activeCategory===normalize(shot.category));
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const ranked = words.length ? rankShots(search.value,categoryMatches).map(r=>r.shot) : [];
   const exact = words.length ? categoryMatches.filter(shot=>words.every(word=>normalize(fields.map(field=>shot[field]).join(' ')).includes(word))) : categoryMatches;
   const results = words.length ? (ranked.length || view === 'discover' ? ranked : exact) : categoryMatches;
+  const {recommended, remaining} = splitSearchResults(results, view === 'discover' && findingBest);
+  renderRecommendation(recommended);
   cards.classList.toggle('discover-grid',view==='discover');
   renderActivity();
   const categoryHome = renderDiscovery(groups, selected, words.length > 0);
+  document.querySelector('#library').hidden = !!recommended && remaining.length === 0;
+  if (recommended && remaining.length) document.querySelector('#library-title').textContent = 'Other matching workflows';
 
   const focusedFilter = filters.contains(document.activeElement);
   filters.replaceChildren();
@@ -243,16 +246,17 @@ function render() {
 
   const options = categoryList([...builtInShots, ...shots]).map(category => Object.assign(document.createElement('option'), { value: category }));
   document.querySelector('#categories').replaceChildren(...options);
-  document.querySelector('#count').textContent = categoryHome ? '' : results.length + (results.length === 1 ? ' workflow' : ' workflows');
+  document.querySelector('#count').textContent = categoryHome ? '' : remaining.length + (remaining.length === 1 ? ' workflow' : ' workflows');
 
-  const displayed = categoryHome ? shots.filter(shot=>featuredIds.includes(shot.id)) : results;
+  const displayed = categoryHome ? shots.filter(shot=>featuredIds.includes(shot.id)) : remaining;
   cards.replaceChildren(...displayed.map(makeCard));
   if (!results.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = view === 'private' && shots.length === 0
       ? 'Your private library is empty. ' : view === 'community' && shots.length === 0
-        ? 'No community Shots to show. ' : 'No Shots match your search. ';
+        ? 'No community Shots to show. ' : view === 'discover'
+          ? 'We do not have a clear workflow for this task yet. Try a different search or browse the library. ' : 'No Shots match your search. ';
     const reset = document.createElement('button');
     reset.textContent = view === 'private' && shots.length === 0 ? 'Create your first Shot' : 'Clear filters';
     reset.addEventListener('click', () => {
@@ -270,21 +274,15 @@ function render() {
   }
 }
 
-function renderRecommendation(shots) {
-  recommendation.hidden = !findingBest;
+function renderRecommendation(best) {
+  recommendation.hidden = !best;
   recommendation.replaceChildren();
-  if (!findingBest) return;
-
-  const [best] = rankShots(search.value, shots);
+  if (!best) return;
   const heading = document.createElement('h2');
+  heading.textContent = 'Suggested workflow';
   const evidence = document.createElement('p');
-  evidence.setAttribute('role', 'status');
-  heading.textContent = best ? 'Suggested workflow' : 'No clear match';
-  evidence.textContent = best
-    ? 'Matched to your task. Review or personalise before opening.'
-    : 'We may not have a workflow for this task yet. Try a different search or browse the library.';
-  recommendation.append(heading, evidence);
-  if (best) recommendation.append(makeCard(best.shot));
+  evidence.textContent = 'Matched to your task. Review or personalise before opening.';
+  recommendation.append(heading, evidence, makeCard(best));
 }
 
 function isPrivateShot(shot) {
@@ -809,6 +807,9 @@ taskSearch.addEventListener('submit', event => {
   activeCategory = '';
   clearCategoryUrl();
   render();
+  // Explicit submission moves focus to the next useful action, never while typing.
+  const next = !recommendation.hidden ? recommendation.querySelector('button') : document.querySelector('#library-title');
+  next?.focus();
 });
 window.addEventListener('storage', event => {
   if ((view === 'private' && event.key === storageKey) || event.key === null) render();

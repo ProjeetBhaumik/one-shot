@@ -156,7 +156,8 @@ Goal: make it easier to get a useful, actionable result from an AI assistant tha
 - [ ] Test complete synthetic career journeys with actual model responses and a second search. Local import and deduplication regression tests cover a synthetic second search; this does not verify the model’s search quality. No private CVs or credentials in fixtures, Git or public assets.
 
 ### Phase 4: User validation (P1, requires consenting participants)
-- [ ] Recruit 10–15 active job seekers; provide an unaided task protocol and a comparison with their usual AI process.
+- [x] Prepare a privacy-preserving [first-user validation protocol](docs/user-validation.md), with fictional cases, counterbalanced assignment, shared scoring and predefined decision thresholds.
+- [ ] Recruit 10–15 consenting active job seekers; run the protocol against their usual AI process.
 - [ ] Measure completion without assistance, handoff time, preference, factual errors, abandonment and independently reported repeat use.
 - [ ] Initial targets: 80% unaided completion, under 60 seconds to handoff, 70% prefer the result, 40% return within two weeks. Small sample; report raw counts.
 - [ ] Review qualitative feedback; fix observed blockers before expanding. If value or repeat use is weak, narrow, pivot or stop rather than adding features.

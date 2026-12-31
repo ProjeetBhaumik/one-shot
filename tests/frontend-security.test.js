@@ -78,3 +78,10 @@ test('cross-workflow career context is optional and cleared on reset or close',(
   assert.match(app,/withCareerContext\(base,careerUse.checked\?activeCareerContext:null\)/);
   assert.match(app,/configureWorkspace\(currentShot\);configureCareer\(currentShot\)/);
 });
+
+test('explicit search advances focus to the suggested workflow or results, never while typing',()=>{
+  assert.match(app,/splitSearchResults\(results, view === 'discover' && findingBest\)/);
+  assert.match(app,/document\.querySelector\('#library'\)\.hidden = !!recommended && remaining\.length === 0/);
+  assert.match(app,/const next = !recommendation\.hidden \? recommendation\.querySelector\('button'\) : document\.querySelector\('#library-title'\);\s*next\?\.focus\(\)/);
+  assert.match(app,/search\.addEventListener\('input', \(\) => \{[^}]+findingBest = false/);
+});
