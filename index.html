@@ -112,6 +112,7 @@
     <div id="workspace-tabs" class="filters" role="group" aria-label="Workspace type"></div>
     <div class="workspace-heading"><h3 id="workspace-kind-title"></h3><p id="workspace-count" class="muted" role="status"></p></div>
     <div class="dialog-actions workspace-toolbar"><button type="button" class="button primary" id="workspace-run">Run workflow</button><button type="button" class="button secondary" id="workspace-add">Add entry</button><button type="button" class="button secondary" id="workspace-import">Import AI results</button></div>
+    <div id="workspace-repeat" hidden><button type="button" class="button secondary" id="workspace-run-new">Find new jobs (avoid duplicates)</button><p id="workspace-repeat-note" class="privacy-note"></p></div>
     <p id="workspace-status" role="status"></p>
     <form id="workspace-editor" method="post" action="about:blank" hidden>
       <h3 id="workspace-edit-title">Add an entry</h3>
@@ -193,6 +194,7 @@
       <label id="workspace-tracker-option" class="workspace-checkbox" hidden><input id="workspace-include-tracker" type="checkbox"><span>Include my tracked jobs to avoid duplicates</span></label>
       <p id="workspace-context-note" class="privacy-note"></p>
       <button class="text-button" type="button" id="workspace-from-shot">Open workspace</button>
+      <button class="text-button" type="button" id="workspace-import-from-shot" hidden>Import AI results</button>
     </details>
     <details id="workflow-checklist" class="workflow-checklist" hidden><summary>Before you act on AI results</summary><ul id="workflow-checklist-items"></ul><p class="privacy-note">One Shot does not verify the AI’s answers itself.</p></details>
     <details id="prompt-preview"><summary>View or edit prompt</summary>

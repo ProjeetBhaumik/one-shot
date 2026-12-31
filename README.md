@@ -152,8 +152,8 @@ Goal: make it easier to get a useful, actionable result from an AI assistant tha
 - [x] Reuse the existing browser-local job-search setup in CV review and application drafting through an explicit per-run opt-in. Excludes salary/exclusions and previous applications; reset or forget the original setup to remove it.
 - [ ] Connect search results to the existing job tracker; test duplicate detection, source dates, fit evidence, status and next actions.
 - [x] From one selected job in Workspace, open a role-specific CV review or application drafting workflow using only role, employer, location and reference. No notes, salary, links or status included; no automatic sending or status changes.
-- [ ] Improve repeat-search feedback and explain what changed; reduce manual import steps without silently sending data.
-- [ ] Test complete synthetic career journeys, including a second search. No private CVs or credentials in fixtures, Git or public assets.
+- [x] Add a direct opt-in repeat job search action with tracker scope and coverage instructions, and a direct result-import action within the originating workflow. Test a synthetic second import without overwriting application statuses.
+- [ ] Test complete synthetic career journeys with actual model responses and a second search. Local import and deduplication regression tests cover a synthetic second search; this does not verify the model’s search quality. No private CVs or credentials in fixtures, Git or public assets.
 
 ### Phase 4: User validation (P1, requires consenting participants)
 - [ ] Recruit 10–15 active job seekers; provide an unaided task protocol and a comparison with their usual AI process.

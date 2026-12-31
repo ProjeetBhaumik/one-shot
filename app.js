@@ -451,8 +451,9 @@ function preparedPrompt(shot){
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
+  document.querySelector('#workspace-import-from-shot').hidden=!workspaceFormat.checked;
   workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the full AI response (with its JSON results block) into Workspace to compare and track it. ':'')+
-    (kind==='jobs'?(workspaceTracker.checked?'Including up to '+Math.min(activeTracker.length,100)+' tracked jobs. ':'Tracker context is off. ')+
+    (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,100)+' of '+activeTracker.length+' tracked jobs (most recently updated). ':'Tracker context is off. ')+
       'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
 }
 function refreshPreparedPrompt(){
@@ -476,20 +477,36 @@ for(const control of [workspaceFormat,workspaceTracker]){
     refreshPreparedPrompt();
   });
 }
-const workspaceUi=initWorkspace({runWorkflow(id,brief=''){
+const workspaceUi=initWorkspace({runWorkflow(id,brief='',{includeTracker=false}={}){
   const shot=builtInShots.find(record=>record.id===id);
   if(!shot)return;
   if(detail.open){
-    if(currentShot?.id===id&&!brief)return;
-    if(promptText.value!==currentShot?.content&&!window.confirm('Leave the current prompt and open this workflow?'))return;
-    detail.close();
+    if(currentShot?.id===id&&!brief){
+      if(!includeTracker)return;
+      if(promptText.value!==currentShot.content&&promptText.value!==lastPersonalized&&!window.confirm('Replace your manual prompt edits to include tracked jobs?'))return;
+    }else{
+      if(promptText.value!==currentShot?.content&&!window.confirm('Leave the current prompt and open this workflow?'))return;
+      detail.close();
+    }
   }
-  openShot(shot,workspaceButton,brief);
-  if(!brief&&currentWorkspaceKind(shot)){workspaceFormat.checked=true;workspaceOptions.open=true;refreshPreparedPrompt();}
+  if(!detail.open)openShot(shot,workspaceButton,brief);
+  if(!brief&&currentWorkspaceKind(shot)){
+    workspaceFormat.checked=true;workspaceOptions.open=true;
+    let storageError=false;
+    if(includeTracker&&currentWorkspaceKind(shot)==='jobs'){
+      try{activeTracker=readWorkspace(localStorage).filter(record=>record.kind==='jobs');workspaceTracker.checked=activeTracker.length>0;}
+      catch{storageError=true;activeTracker=[];workspaceTracker.checked=false;}
+    }
+    refreshPreparedPrompt();
+    if(storageError)workspaceContextNote.textContent='Workspace storage is unavailable. No tracker context was included.';
+  }
 }});
 workspaceButton.addEventListener('click',()=>workspaceUi.open());
 document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
   const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
+});
+document.querySelector('#workspace-import-from-shot').addEventListener('click',()=>{
+  const kind=currentWorkspaceKind();if(kind&&workspaceFormat.checked)workspaceUi.open(kind,{importResults:true});
 });
 function setupPersonalization(shot,brief){
   configureWorkspace(shot);configureCareer(shot);

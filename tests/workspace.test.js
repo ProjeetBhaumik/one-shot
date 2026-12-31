@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,planResearchImport,applyResearchUpdates,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
 import {chatLaunch} from '../shot-workflows.js';
 const now='2026-01-01T00:00:00.000Z';
 const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
@@ -193,4 +193,28 @@ test('selected job seeds CV and application tasks without including private note
  assert.throws(()=>careerTaskBrief(r,'holiday-finder'),/Select/);
  assert.throws(()=>careerTaskBrief({...r,kind:'shopping'},'cv-review-ats-audit'),/Select/);
  assert.equal(r.status,'Applied');
+});
+
+test('two successive job searches retain application status and import only new distinct references by default',()=>{
+  const storage=store();
+  const input=JSON.stringify([{title:'Engineer',source:'Example employer',location:'London',reference:'req-a',notes:'Initial evidence',status:'Applied'}]);
+  const initial=parseAIRecords('jobs',input);
+  const saved=makeRecord('jobs',initial[0],'first',now);
+  const applied=updateRecord([saved],saved,{...saved,status:'Applied',notes:'PRIVATE_INTERVIEW_NOTES'},now);
+  writeWorkspace(storage,applied);
+  const prompt=workspacePrompt('Discover matching roles','jobs',{format:true,tracker:readWorkspace(storage)});
+  assert.match(prompt,/req-a/);assert.match(prompt,/"status": "Applied"/);
+  assert.match(prompt,/history may be incomplete/);assert.match(prompt,/Do not add unchanged tracked roles/);
+  assert.doesNotMatch(prompt,/PRIVATE_INTERVIEW_NOTES/);
+  const second=parseAIRecords('jobs',JSON.stringify([
+    {title:'Engineer',source:'Example employer',location:'London',reference:'req-a'},
+    {title:'Engineer',source:'Example employer',location:'London',reference:'req-b',status:'Interview'}
+  ]));
+  const plan=planResearchImport(readWorkspace(storage),second);
+  assert.equal(plan.skipped.length,1);assert.equal(plan.updates.length,0);
+  assert.deepEqual(plan.added.map(r=>r.reference),['req-b']);
+  const final=[...applyResearchUpdates(applied,plan,[]),...plan.added.map(r=>makeRecord('jobs',r,'second',now))];
+  writeWorkspace(storage,final);
+  assert.deepEqual(readWorkspace(storage).map(r=>[r.reference,r.status]),[['req-a','Applied'],['req-b','Saved']]);
+  assert.equal(readWorkspace(storage)[0].notes,'PRIVATE_INTERVIEW_NOTES');
 });

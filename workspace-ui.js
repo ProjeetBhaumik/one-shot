@@ -118,7 +118,7 @@ export function initWorkspace({runWorkflow}) {
   }
   function render(){
     list.replaceChildren();let records;
-    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;followupActions.hidden=true;clearFollowup();clearCosts();return;}
+    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';byId('workspace-repeat').hidden=true;compare.hidden=true;followupActions.hidden=true;clearFollowup();clearCosts();return;}
     checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
     const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
     const needsRecheck=new Set(records.filter(r=>researchWarnings(r).length).map(r=>r.id));
@@ -128,6 +128,8 @@ export function initWorkspace({runWorkflow}) {
     // A filtered-out record must not be silently included in a copied follow-up.
     checked=new Set([...checked].filter(id=>visible.some(r=>r.id===id)));
     byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
+    byId('workspace-repeat').hidden=kind!=='jobs'||!records.length;
+    byId('workspace-repeat-note').textContent='Prepares a prompt with '+Math.min(records.length,100)+' of '+records.length+' tracked jobs (role, company, location, reference and status only). Review before sharing with your AI.';
     if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
       const card=element('article',undefined,'workspace-record');
@@ -269,9 +271,10 @@ export function initWorkspace({runWorkflow}) {
   byId('workspace-job-cv').addEventListener('click',()=>openCareerTask('cv-review-ats-audit'));
   byId('workspace-job-application').addEventListener('click',()=>openCareerTask('cover-letter-from-evidence'));
   byId('workspace-run').addEventListener('click',()=>{if(!confirmDiscard())return;const id=params().shot;clearEditor();clearImport();dialog.close();runWorkflow(id);});
+  byId('workspace-run-new').addEventListener('click',()=>{if(kind!=='jobs'||!confirmDiscard())return;clearEditor();clearImport();dialog.close();runWorkflow(params().shot,'',{includeTracker:true});});
   byId('workspace-close').addEventListener('click',()=>{if(confirmDiscard())dialog.close();});
   dialog.addEventListener('cancel',event=>{if(!confirmDiscard())event.preventDefault();});
   dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();clearFollowup();clearCosts();followupActions.hidden=true;list.replaceChildren();compare.replaceChildren();notice.textContent='';});
   window.addEventListener('storage',event=>{if(dialog.open&&(event.key===workspaceKey||event.key===null))render();});
-  return {open(next=kind){setKind(next);if(!dialog.open)dialog.showModal();}};
+  return {open(next=kind,{importResults=false}={}){if(dialog.open&&!confirmDiscard())return;setKind(next);if(!dialog.open)dialog.showModal();if(importResults){importPanel.hidden=false;importText.focus();}}};
 }
