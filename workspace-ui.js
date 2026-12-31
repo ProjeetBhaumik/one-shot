@@ -1,4 +1,4 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
@@ -10,6 +10,9 @@ export function initWorkspace({runWorkflow}) {
   const followup=byId('workspace-followup-panel'),followupActions=byId('workspace-followup-actions'),followupText=byId('workspace-followup-text'),followupStatus=byId('workspace-followup-status');
   function clearFollowup(){followup.hidden=true;followupText.value='';followupStatus.textContent='';}
   let kind='jobs', editing=null, pending=null, checked=new Set();
+  const costPanel=byId('workspace-cost-panel');
+  let costState=null;
+  function clearCosts(){costState=null;costPanel.hidden=true;costPanel.replaceChildren();byId('workspace-cost-start').hidden=true;}
   const params=()=>workspaceConfig(kind);
   function element(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
   function button(text,action,cls='text-button'){const el=element('button',text,cls);el.type='button';el.addEventListener('click',action);return el;}
@@ -21,7 +24,7 @@ export function initWorkspace({runWorkflow}) {
   function options(select,values,all=false){select.replaceChildren(...(all?['All statuses',...values]:values).map(value=>new Option(value,all&&value==='All statuses'?'':value)));}
   function setKind(next){
     if(!workspaceConfig(next))return;
-    kind=next;checked=new Set();filter.value='';recheck.checked=false;recheckLabel.hidden=kind==='cv';clearEditor();clearImport();notice.textContent='';
+    kind=next;checked=new Set();clearCosts();filter.value='';recheck.checked=false;recheckLabel.hidden=kind==='cv';clearEditor();clearImport();notice.textContent='';
     const c=params();
     byId('workspace-kind-title').textContent=c.label;
     byId('workspace-run').textContent=kind==='jobs'?'Find more jobs':kind==='cv'?'Run a CV review':kind==='shopping'?'Research products':'Find holidays';
@@ -51,6 +54,7 @@ export function initWorkspace({runWorkflow}) {
   }
   function renderComparison(records){
     const selected=records.filter(r=>checked.has(r.id));clearFollowup();followupActions.hidden=!selected.length;byId('workspace-selected-count').textContent=selected.length+' selected';compare.hidden=selected.length<2;compare.replaceChildren();
+    renderCosts(selected);
     if(compare.hidden)return;
     compare.append(element('h3','Compare selected entries'));
     const table=element('table',undefined,'workspace-comparison-table'), head=element('thead'), header=element('tr');header.append(element('th','Detail'));
@@ -60,9 +64,59 @@ export function initWorkspace({runWorkflow}) {
       if(!label)continue;const row=element('tr');const th=element('th',label);th.scope='row';row.append(th);selected.forEach(r=>row.append(element('td',r[key]||'Not recorded')));body.append(row);
     }table.append(body);const wrap=element('div',undefined,'workspace-table-wrap');wrap.append(table);compare.append(wrap);
   }
+  function renderCosts(selected){
+    if(!['shopping','travel'].includes(kind)||!selected.length){clearCosts();return;}
+    // Retain entries only while the exact selection and source records remain unchanged.
+    const signature=JSON.stringify(selected);
+    if(costState?.signature===signature)return;
+    clearCosts();costState={signature};costPanel.hidden=false;byId('workspace-cost-start').hidden=false;
+    costPanel.append(element('h3','Compare all-in costs'),
+      element('p','Enter prices in one currency for the same quantity, dates and inclusions. Include mandatory fees, taxes and delivery or transfers in extras. Use 0 only when none apply. This worksheet is temporary, not saved or sent to AI.','muted'));
+    const controls=element('div',undefined,'workspace-cost-controls');
+    const currencyLabel=element('label','Common currency'),currency=element('select');
+    currency.append(new Option('Choose currency',''),...comparisonCurrencies.map(code=>new Option(code,code)));
+    currencyLabel.append(currency);controls.append(currencyLabel);
+    function moneyInput(label,container){
+      const holder=element('label',label),input=element('input');
+      input.type='text';input.inputMode='decimal';input.maxLength=11;input.placeholder='0.00';input.autocomplete='off';
+      holder.append(input);container.append(holder);return input;
+    }
+    const budget=moneyInput('Total budget (optional)',controls);costPanel.append(controls);
+    const cards=element('div',undefined,'workspace-cost-cards');
+    const entries=selected.map(record=>{
+      const card=element('section',undefined,'workspace-cost-card');
+      card.append(element('h4',record.title),element('p','Saved price: '+(record.cost||'Not recorded'),'workspace-meta'));
+      const fields=element('div',undefined,'workspace-cost-fields');
+      const base=moneyInput('Listed price',fields),extras=moneyInput('Additional costs',fields),discount=moneyInput('Discounts',fields);
+      card.append(fields);const result=element('p','Enter the amounts.','workspace-cost-result');card.append(result);cards.append(card);
+      return {base,extras,discount,result};
+    });
+    costPanel.append(cards);
+    const status=element('p','','workspace-cost-status');status.setAttribute('role','status');costPanel.append(status);
+    function calculate(){
+      entries.forEach(entry=>{entry.result.textContent='Enter the amounts.';});
+      status.textContent='';
+      if(!currency.value){status.textContent='Choose a common currency first.';return;}
+      try{
+        const {rows,complete}=compareCosts(currency.value,budget.value,entries.map(({base,extras,discount})=>({base:base.value,extras:extras.value,discount:discount.value})));
+        const format=value=>new Intl.NumberFormat(undefined,{style:'currency',currency:currency.value}).format(value/100);
+        rows.forEach((row,i)=>{
+          if(row.error){entries[i].result.textContent=row.error;return;}
+          const parts=['All-in total: '+format(row.total)];
+          if(row.headroom!==null)parts.push(row.headroom<0?format(-row.headroom)+' over budget':format(row.headroom)+' under budget');
+          if(complete&&rows.length>1)parts.push(row.difference===0?(rows.filter(candidate=>candidate.difference===0).length>1?'Joint lowest cost':'Lowest cost'):'+'+format(row.difference)+' vs lowest');
+          entries[i].result.textContent=parts.join(' · ');
+        });
+        if(!complete)status.textContent='Complete every option before comparing lowest cost.';
+        else status.textContent='Based only on your inputs. Check terms, availability and like-for-like inclusions before deciding.';
+      }catch(error){showError(status,error);}
+    }
+    for(const input of [currency,budget,...entries.flatMap(({base,extras,discount})=>[base,extras,discount])])input.addEventListener('input',calculate);
+    calculate();
+  }
   function render(){
     list.replaceChildren();let records;
-    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;followupActions.hidden=true;clearFollowup();return;}
+    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';compare.hidden=true;followupActions.hidden=true;clearFollowup();clearCosts();return;}
     checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
     const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
     const needsRecheck=new Set(records.filter(r=>researchWarnings(r).length).map(r=>r.id));
@@ -128,6 +182,7 @@ export function initWorkspace({runWorkflow}) {
       clearImport();render();notice.textContent=newRecords.length+' entries saved. '+plan.duplicates.length+' possible duplicates skipped; imported entries are marked Saved.';byId('workspace-import').focus();
     }catch(error){showError(importNotice,error);}
   });
+  byId('workspace-cost-start').addEventListener('click',()=>{if(!costPanel.hidden){costPanel.querySelector('select')?.focus();}});
   byId('workspace-followup-start').addEventListener('click',()=>{
     try{
       followupText.value=workspaceFollowupPrompt(kind,load().filter(r=>r.kind===kind&&checked.has(r.id)));
@@ -154,7 +209,7 @@ export function initWorkspace({runWorkflow}) {
   byId('workspace-run').addEventListener('click',()=>{if(!confirmDiscard())return;const id=params().shot;clearEditor();clearImport();dialog.close();runWorkflow(id);});
   byId('workspace-close').addEventListener('click',()=>{if(confirmDiscard())dialog.close();});
   dialog.addEventListener('cancel',event=>{if(!confirmDiscard())event.preventDefault();});
-  dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();clearFollowup();followupActions.hidden=true;list.replaceChildren();compare.replaceChildren();notice.textContent='';});
+  dialog.addEventListener('close',()=>{clearEditor();clearImport();checked.clear();clearFollowup();clearCosts();followupActions.hidden=true;list.replaceChildren();compare.replaceChildren();notice.textContent='';});
   window.addEventListener('storage',event=>{if(dialog.open&&(event.key===workspaceKey||event.key===null))render();});
   return {open(next=kind){setKind(next);if(!dialog.open)dialog.showModal();}};
 }

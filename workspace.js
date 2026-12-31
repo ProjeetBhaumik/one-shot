@@ -164,3 +164,28 @@ export function researchWarnings(record,today=new Date().toISOString().slice(0,1
   if((record.kind==='shopping'||record.kind==='travel')&&!record.cost)warnings.push('Total cost not recorded');
   return warnings;
 }
+
+// All-in comparison is arithmetic over explicitly supplied inputs, not a quote or FX conversion.
+export const comparisonCurrencies=Object.freeze(['GBP','USD','EUR','CAD','AUD','NZD','CHF','SGD']);
+export function amountInMinorUnits(value){
+  if(typeof value!=='string'||!/^\d{1,8}(?:\.\d{1,2})?$/.test(value.trim()))return null;
+  const [whole,fraction='']=value.trim().split('.');
+  return Number(whole)*100+Number(fraction.padEnd(2,'0'));
+}
+export function compareCosts(currency,budget,options){
+  if(!comparisonCurrencies.includes(currency))throw new Error('Choose a common currency.');
+  if(!Array.isArray(options)||options.length<1||options.length>4)throw new Error('Select one to four options.');
+  const budgetMinor=budget.trim()===''?null:amountInMinorUnits(budget);
+  if(budget.trim()!==''&&budgetMinor===null)throw new Error('Enter a valid budget with up to two decimal places.');
+  const rows=options.map(({base,extras,discount})=>{
+    const amounts=[base,extras,discount].map(amountInMinorUnits);
+    if(amounts.some(amount=>amount===null))return {total:null,error:'Enter all three amounts (0 if none).'};
+    const [b,e,d]=amounts;
+    if(d>b+e)return {total:null,error:'Discount exceeds the combined cost.'};
+    const total=b+e-d;
+    return {total,headroom:budgetMinor===null?null:budgetMinor-total};
+  });
+  const complete=rows.every(row=>row.total!==null);
+  const minimum=complete?Math.min(...rows.map(row=>row.total)):null;
+  return {complete,rows:rows.map(row=>({...row,difference:minimum===null?null:row.total-minimum}))};
+}

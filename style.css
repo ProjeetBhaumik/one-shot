@@ -388,3 +388,14 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 
 #workspace-recheck-label { margin:0 0 12px; font-size:13px; }
 .workspace-warning,.workspace-import-preview li .workspace-warning { font-size:12px;color:var(--ink);border-left:2px solid var(--ink);padding-left:7px;margin:7px 0; }
+
+#workspace-cost-panel { border-top:1px solid var(--line);margin-top:20px;padding-top:16px; }
+.workspace-cost-controls,.workspace-cost-cards { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px; }
+.workspace-cost-card { border:1px solid var(--line);background:var(--field);padding:12px;min-width:0;overflow-wrap:anywhere; }
+.workspace-cost-card h4 { margin:0 0 5px;font:700 16px/1.3 system-ui,sans-serif; }
+.workspace-cost-fields { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px; }
+.workspace-cost-fields input { min-width:0; }
+.workspace-cost-result { font:700 13px/1.55 var(--mono);margin-bottom:0; }
+.workspace-cost-status { font-size:13px; }
+@media(max-width:720px){.workspace-cost-cards{grid-template-columns:1fr;}}
+@media(max-width:420px){.workspace-cost-controls,.workspace-cost-fields{grid-template-columns:1fr;}}

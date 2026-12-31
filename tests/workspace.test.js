@@ -89,3 +89,32 @@ test('research recheck reminders flag missing, old and future evidence without t
  assert.deepEqual(researchWarnings(item,today),['No source link recorded','No checked date recorded','Total cost not recorded']);
  assert.deepEqual(researchWarnings(makeRecord('cv',{title:'Example CV'},'cv',now),today),[]);
 });
+
+test('all-in cost calculation uses exact minor units and compares only complete same-currency inputs',async()=>{
+  const {compareCosts,amountInMinorUnits}=await import('../workspace.js');
+  assert.equal(amountInMinorUnits('0.29'),29);
+  assert.equal(amountInMinorUnits(' 100.1 '),10010);
+  for(const value of ['', 'NaN', '-1', '1e3', '10.001', '£40', '1,000', '999999999',null])assert.equal(amountInMinorUnits(value),null);
+  const result=compareCosts('GBP','105.00',[
+    {base:'90.10',extras:'15.20',discount:'0.30'},
+    {base:'99.99',extras:'12',discount:'0'},
+    {base:'100',extras:'5',discount:'0'}
+  ]);
+  assert.deepEqual(result,{complete:true,rows:[
+    {total:10500,headroom:0,difference:0},
+    {total:11199,headroom:-699,difference:699},
+    {total:10500,headroom:0,difference:0}
+  ]});
+  const incomplete=compareCosts('EUR','',[
+    {base:'1',extras:'0',discount:'0'},
+    {base:'2',extras:'',discount:'0'}
+  ]);
+  assert.equal(incomplete.complete,false);
+  assert.equal(incomplete.rows[0].difference,null);
+  assert.equal(incomplete.rows[0].headroom,null);
+  assert.equal(incomplete.rows[1].total,null);
+  assert.equal(compareCosts('GBP','0',[{base:'1',extras:'0',discount:'2'}]).rows[0].total,null);
+  assert.throws(()=>compareCosts('','',[]),/currency/);
+  assert.throws(()=>compareCosts('GBP','-1',[{}]),/budget/);
+  assert.throws(()=>compareCosts('GBP','',Array(5).fill({})),/Select/);
+});
