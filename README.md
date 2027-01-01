@@ -142,7 +142,7 @@ Goal: make it easier to get a useful, actionable result from an AI assistant tha
 
 ### Phase 2: Evidence of value (P0, parallel)
 - [ ] Run the existing 12-case paired flagship pack with identical model settings, inputs and evidence; capture actual baseline and candidate outputs privately.
-- [x] Implement three-arm value benchmark protocol: ordinary request, competent detailed baseline and One Shot; randomised blinded labels and per-case correctness, usefulness, critical failures, response time, token use and corrective turns. Actual model runs remain outstanding.
+- [x] Implement three-arm value benchmark protocol: ordinary request, competent detailed baseline and One Shot; randomised blinded labels and per-case correctness, usefulness, critical failures, response time, token use and corrective turns. An initial eight-case synthetic pilot has been run privately; the complete pack, independent holdouts and real-user evidence remain outstanding.
 - [x] Add four prospective incomplete-intake fixtures before tuning.
 - [ ] Run fresh independent holdouts after any tuning; reject critical failures and retain losses and ties.
 - [ ] Verify real-world links, availability and prices on separate live cases where feasible. Do not imply offline fixture tests prove live research accuracy.
@@ -153,7 +153,7 @@ Goal: make it easier to get a useful, actionable result from an AI assistant tha
 - [ ] Connect search results to the existing job tracker; test duplicate detection, source dates, fit evidence, status and next actions.
 - [x] From one selected job in Workspace, open a role-specific CV review or application drafting workflow using only role, employer, location and reference. No notes, salary, links or status included; no automatic sending or status changes.
 - [x] Add a direct opt-in repeat job search action with tracker scope and coverage instructions, and a direct result-import action within the originating workflow. Test a synthetic second import without overwriting application statuses.
-- [ ] Test complete synthetic career journeys with actual model responses and a second search. Local import and deduplication regression tests cover a synthetic second search; this does not verify the model’s search quality. No private CVs or credentials in fixtures, Git or public assets.
+- [ ] Test complete synthetic career journeys with actual model responses and a second search. Local import and deduplication regression tests cover a synthetic second search. One offline two-round model replay has also exercised the real importer and linked task handoffs. This does not establish live search quality or general superiority over a normal chat. No private CVs or credentials in fixtures, Git or public assets.
 
 ### Phase 4: User validation (P1, requires consenting participants)
 - [x] Prepare a privacy-preserving [first-user validation protocol](docs/user-validation.md), with fictional cases, counterbalanced assignment, shared scoring and predefined decision thresholds.

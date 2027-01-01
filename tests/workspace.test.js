@@ -45,6 +45,10 @@ test('tracker context is opt-in, bounded, and excludes private fields from AI pr
   const base='Find jobs';assert.equal(workspacePrompt(base,'jobs'),base);
   const formatted=workspacePrompt(base,'jobs',{format:true});assert.match(formatted,/ONE SHOT RESULT EXPORT/);assert.doesNotMatch(formatted,/Example company/);
   const personal=workspacePrompt(base,'jobs',{format:true,tracker:records});
+  assert.match(personal,/Included 100 of 105 job records/);
+  assert.match(personal,/relative to the supplied tracker/);
+  assert.match(personal,/Do not infer changes in salary or listing status/);
+  assert.match(personal,/or infer an application outcome from a listing closing/);
   assert.match(personal,/Example company/);assert.doesNotMatch(personal,/CONFIDENTIAL_NOTES|PRIVATE_SALARY|example\.com\/private/);
   assert.equal(chatLaunch(personal,base).href,'https://chatgpt.com/');
   assert.doesNotMatch(workspacePrompt(base,'shopping',{tracker:records}),/Example company/);
