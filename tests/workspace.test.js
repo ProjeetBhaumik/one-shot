@@ -245,3 +245,15 @@ test('selected new jobs retain preview order, reject stale indexes, and do not c
   assert.equal(updated[0].createdAt,after[0].createdAt);assert.equal(updated[1].status,'Saved');
   assert.throws(()=>updateRecord(updated,after[0],{...after[0],status:'Rejected'}),/changed/);
 });
+
+
+test('repeat searches prioritise older submitted applications over newer saved leads at the context cap',()=>{
+ const submitted=job('submitted',{title:'Prior application',status:'Rejected'});
+ const records=Array.from({length:105},(_,i)=>makeRecord('jobs',{title:'New lead '+i,source:'Example',status:'Saved'},'lead-'+i,'2026-02-01T00:00:00.000Z'));
+ const context=jobSearchContext([...records,submitted]);
+ assert.equal(context.length,100);
+ assert.equal(context[0].title,'Prior application');
+ assert.equal(context[0].status,'Rejected');
+ assert.match(workspacePrompt('Find jobs','jobs',{tracker:[...records,submitted]}),/Included 100 of 106.*applications and outcomes first/);
+ assert.equal(records.length,105);
+});

@@ -1,4 +1,4 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,selectNewImports,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,selectNewImports,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief,jobContextLimit} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
@@ -129,7 +129,7 @@ export function initWorkspace({runWorkflow}) {
     checked=new Set([...checked].filter(id=>visible.some(r=>r.id===id)));
     byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
     byId('workspace-repeat').hidden=kind!=='jobs'||!records.length;
-    byId('workspace-repeat-note').textContent='Prepares a prompt with '+Math.min(records.length,100)+' of '+records.length+' tracked jobs (role, company, location, reference and status only). Review before sharing with your AI.';
+    byId('workspace-repeat-note').textContent='Prepares a prompt with '+Math.min(records.length,jobContextLimit)+' of '+records.length+' tracked jobs (applications and outcomes first; role, company, location, reference and status only). Review before sharing with your AI.';
     if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
       const card=element('article',undefined,'workspace-record');

@@ -53,3 +53,15 @@ Record broad failure categories only: discovery, matching, unclear inputs, hando
 Report raw denominators, including non-completion and follow-up non-response; never count missing data as a positive result. Targets: at least 80% unaided completion in the One Shot arm, median handoff under 60 seconds, at least 70% preference for One Shot among all participants (ties not wins), at least 40% confirmed repeat use over all recruited participants within two weeks. Compare checklist scores and critical errors by task and arm, and report ties and losses. A critical factual error, privacy issue or blocking accessibility defect requires investigation, regardless of aggregate performance. Treat the small sample as directional, not proof.
 
 Fix recurring blockers before enlarging the library. If users prefer their normal AI experience or do not return, narrow the product or rethink it rather than adding features. Do not invite participants, publish findings or add tracking automatically.
+
+## Offline aggregation
+
+Keep the input file outside the repository. No names, contact details, prompts, free text, screenshots or real CV evidence. Assign random anonymous codes like P001. The following is a **synthetic example**, not an observation:
+
+```json
+[{"code":"P001","device":"mobile","order":"oneShot-first","oneShot":{"task":"A","completion":"unaided","handoffSeconds":40,"latencySeconds":20,"corrections":0,"points":5,"criticalError":false,"blocker":"none"},"usualAI":{"task":"B","completion":"assisted","handoffSeconds":55,"latencySeconds":25,"corrections":1,"points":4,"criticalError":false,"blocker":"intake"},"preference":"oneShot","wouldReuse":"yes","repeatUse":"no-response"}]
+```
+
+Use `null` for unavailable numeric measurements or unassessed critical errors; unavailable repeat-use and preference answers are `no-response`. Completion values: unaided, assisted, not-completed. Incomplete tasks have null checklist points. Device: mobile, desktop, tablet. Order: oneShot-first or usualAI-first. Preference: oneShot, usualAI, tie, no-response. Would reuse: yes, no, unsure, no-response. Repeat use: yes, no, no-response. Blocker: none, discovery, matching, intake, handoff, ai-response, unsupported, accessibility, privacy, other.
+
+Run `node scripts/pilot-results.mjs /private/path/anonymous-results.json` to produce an aggregate report with explicit denominators, task breakdowns, timing coverage, critical errors, preference and repeat-use targets. The tool rejects unexpected fields and duplicate IDs, does not transmit data and does not output individual rows. Review balance, missing measurements and flagged failures manually. Do not publish even aggregate results without review; no actual participant sessions have been run by this tool.

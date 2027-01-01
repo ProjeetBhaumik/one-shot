@@ -3,7 +3,7 @@ import { rankShots, splitSearchResults } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
 import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup,careerContext,withCareerContext} from './shot-workflows.js';
-import {workspaceKind,readWorkspace,workspacePrompt} from './workspace.js';
+import {workspaceKind,readWorkspace,workspacePrompt,jobContextLimit} from './workspace.js';
 import {initWorkspace} from './workspace-ui.js';
 import {rememberWelcome} from './onboarding.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
@@ -451,7 +451,7 @@ function workspaceNote(){
   const kind=currentWorkspaceKind();
   document.querySelector('#workspace-import-from-shot').hidden=!workspaceFormat.checked;
   workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the full AI response (with its JSON results block) into Workspace to compare and track it. ':'')+
-    (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,100)+' of '+activeTracker.length+' tracked jobs (most recently updated). ':'Tracker context is off. ')+
+    (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,jobContextLimit)+' of '+activeTracker.length+' tracked jobs (applications and outcomes first). ':'Tracker context is off. ')+
       'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
 }
 function refreshPreparedPrompt(){
