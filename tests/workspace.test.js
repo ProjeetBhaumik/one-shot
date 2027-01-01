@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,planResearchImport,selectNewImports,applyResearchUpdates,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceImportRecoveryPrompt,workspaceFollowupPrompt,planResearchImport,selectNewImports,applyResearchUpdates,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
 import {chatLaunch} from '../shot-workflows.js';
 const now='2026-01-01T00:00:00.000Z';
 const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
@@ -256,4 +256,21 @@ test('repeat searches prioritise older submitted applications over newer saved l
  assert.equal(context[0].status,'Rejected');
  assert.match(workspacePrompt('Find jobs','jobs',{tracker:[...records,submitted]}),/Included 100 of 106.*applications and outcomes first/);
  assert.equal(records.length,105);
+});
+
+test('result recovery works across all flagship workflows without exposing personal context',()=>{
+  for(const kind of workspaceKinds){
+    const helper=workspaceImportRecoveryPrompt(kind);
+    assert.match(helper,/previous answer/);
+    assert.match(helper,/Do not perform new research/);
+    assert.match(helper,/exactly one JSON array/);
+    assert.match(helper,/use empty strings for unknown optional data/);
+    assert.doesNotMatch(helper,/Example company|CONFIDENTIAL_NOTES|PRIVATE_SALARY/);
+    assert.match(workspacePrompt('Task',kind,{format:true}),/ONE SHOT RESULT EXPORT/);
+    assert.doesNotMatch(workspacePrompt('Task',kind),/ONE SHOT RESULT EXPORT/);
+  }
+  assert.match(workspaceImportRecoveryPrompt('jobs'),/Exclude conditional leads, uncertain duplicates/);
+  assert.match(workspaceImportRecoveryPrompt('jobs',{updatesOnly:true}),/Do not add new entries/);
+  assert.match(workspaceImportRecoveryPrompt('shopping',{updatesOnly:true}),/exactly/);
+  assert.throws(()=>workspaceImportRecoveryPrompt('unknown'),/supported workspace/);
 });

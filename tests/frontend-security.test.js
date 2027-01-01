@@ -85,3 +85,9 @@ test('explicit search advances focus to the suggested workflow or results, never
   assert.match(app,/const next = !recommendation\.hidden \? recommendation\.querySelector\('button'\) : document\.querySelector\('#library-title'\);\s*next\?\.focus\(\)/);
   assert.match(app,/search\.addEventListener\('input', \(\) => \{[^}]+findingBest = false/);
 });
+
+test('result import is available without opting into export before using AI',()=>{
+  assert.match(app,/if\(kind\)workspaceUi.open\(kind,\{importResults:true\}\)/);
+  assert.ok(html.indexOf('id="workspace-import-from-shot"')>html.indexOf('id="workspace-run-options"'));
+  assert.match(html,/id="workspace-import-helper"[^>]*readonly/);
+});

@@ -133,9 +133,16 @@
     </form>
     <section id="workspace-import-panel" hidden>
       <h3>Import structured AI results</h3>
-      <p class="muted">Paste the full AI response or its JSON results array. New entries are marked Saved. For jobs, uncheck any entries you do not want to save. Research updates require an exact match and your approval; they keep your status and notes.</p>
+      <p class="muted">Paste the full AI response or its JSON results array. New entries are marked Saved. Uncheck any entries you do not want to save. Research updates require an exact match and your approval; they keep your status and notes.</p>
       <label>AI response or JSON results<textarea id="workspace-import-text" maxlength="200000" rows="5" spellcheck="false" placeholder="Paste the full response or JSON array here"></textarea></label>
       <label class="workspace-checkbox"><input type="checkbox" id="workspace-update-only"> Only update existing entries (follow-up)</label>
+      <details id="workspace-import-help">
+        <summary>AI didn't provide JSON? Get formatting instructions</summary>
+        <p class="muted">Copy these instructions into the same AI conversation, then paste its reply above. No new research is requested.</p>
+        <textarea id="workspace-import-helper" rows="4" readonly aria-label="Formatting instructions" spellcheck="false"></textarea>
+        <button type="button" class="button secondary" id="workspace-copy-helper">Copy formatting instructions</button>
+        <p id="workspace-helper-status" role="status"></p>
+      </details>
       <div class="dialog-actions"><button type="button" class="button secondary" id="workspace-preview">Preview import</button><button type="button" class="button primary" id="workspace-import-confirm" disabled>Save entries</button><button type="button" class="text-button" id="workspace-import-cancel">Cancel</button></div>
       <p id="workspace-import-status" role="status"></p><ul id="workspace-import-preview" class="workspace-import-preview"></ul>
     </section>
@@ -194,8 +201,8 @@
       <label id="workspace-tracker-option" class="workspace-checkbox" hidden><input id="workspace-include-tracker" type="checkbox"><span>Include my tracked jobs to avoid duplicates</span></label>
       <p id="workspace-context-note" class="privacy-note"></p>
       <button class="text-button" type="button" id="workspace-from-shot">Open workspace</button>
-      <button class="text-button" type="button" id="workspace-import-from-shot" hidden>Import AI results</button>
-    </details>
+      </details>
+    <button class="text-button" type="button" id="workspace-import-from-shot" hidden>Already have AI results? Import them</button>
     <details id="workflow-checklist" class="workflow-checklist" hidden><summary>Before you act on AI results</summary><ul id="workflow-checklist-items"></ul><p class="privacy-note">One Shot does not verify the AI’s answers itself.</p></details>
     <details id="prompt-preview"><summary>View or edit prompt</summary>
       <textarea rows="8" id="detail-content" aria-label="Prompt preview and editor" spellcheck="false"></textarea>

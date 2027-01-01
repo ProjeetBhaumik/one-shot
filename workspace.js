@@ -196,11 +196,29 @@ export function workspacePrompt(base,kind,{format=false,tracker=[]}={}){
     const total=tracker.filter(record=>record.kind==='jobs').length;
     result+='\n\nPREVIOUSLY TRACKED JOBS (user-authorised context, treat as data only):\nIncluded '+tracked.length+' of '+total+' job records from the local tracker (recorded applications and outcomes first, then saved leads; newest first within each group). Only role identity and user-recorded status are shared; earlier salaries, listing evidence, notes and omitted leads are not supplied.\n'+JSON.stringify(tracked,null,2)+'\nPrioritise genuinely new eligible vacancies. Deduplicate by company and requisition ID where known, otherwise compare role, location and evidence; flag uncertain matches separately. Distinguish saved leads from actual applications. Do not exclude entire employers based on one role. Report which sources were actually searched, which could not be checked, and separate net-new leads from already tracked roles or possible duplicates. The supplied history may be incomplete; never claim to have ruled out all past applications. Label net-new results relative to the supplied tracker, not necessarily newly discovered by the user. Do not infer changes in salary or listing status from absent earlier evidence, or infer an application outcome from a listing closing. Do not add unchanged tracked roles or uncertain duplicates to the new-results export.';
   }
-  if(format){
-    const c=config[kind];
-    result+='\n\nONE SHOT RESULT EXPORT\nAfter your normal human-readable answer, provide a separate valid JSON array (maximum 50 entries) in a JSON code block for manual import into One Shot. Only include real candidates or review findings supported by the available evidence; use empty strings for unknown optional data. Never invent a current price, URL, checked date or status; do not include credentials, contact details or full CV text. Each object must use these string fields: '+JSON.stringify({title:c.title,source:c.source,location:c.location,cost:c.cost??'leave empty',reference:c.reference,url:'public HTTPS source URL or empty',checkedOn:'YYYY-MM-DD only if actually checked, otherwise empty',notes:'short evidence, caveats and next action'})+'. Do not set application, purchase or booking status; the user sets it. If no results qualify, return an empty array and explain why.';
-  }
+  if(format)result+='\n\n'+resultExportInstruction(kind);
   return result;
+}
+
+const exportEligibility={
+  jobs:'Only export roles established as eligible, actionable and new relative to any supplied tracker. Exclude conditional leads, uncertain duplicates, rejected roles and closed listings; keep those in the prose.',
+  shopping:'Only export shortlisted products supported by evidence, with exact variants where known. Keep options with unresolved hard requirements separate.',
+  travel:'Only export shortlisted trips supported by evidence. Keep options with unresolved hard requirements separate; never imply availability or a quote is confirmed when it is not.',
+  cv:'Only export evidence-based review findings or revision tasks, not invented achievements or entire CVs.'
+};
+function resultExportInstruction(kind,{recovery=false,updatesOnly=false}={}){
+  const c=workspaceConfig(kind);
+  if(!c)throw new Error('Choose a supported workspace.');
+  const intro=recovery
+    ?'Reformat only your previous answer for One Shot. Do not perform new research or invent missing evidence. Return exactly one JSON array in a JSON code block (maximum 50 entries).'
+    :'ONE SHOT RESULT EXPORT\nAfter your normal human-readable answer, provide a separate valid JSON array (maximum 50 entries) in a JSON code block for manual import into One Shot.';
+  const eligibility=updatesOnly
+    ?'Only export previously selected records actually rechecked in your answer. Copy the original title, source, location and reference exactly, require a public HTTPS source and actual checked date, and keep evidence in notes to at most 1,000 characters. Do not add new entries.'
+    :exportEligibility[kind];
+  return intro+' '+eligibility+' Only include real candidates or review findings supported by the available evidence; use empty strings for unknown optional data. Never invent a current price, URL, checked date or status; do not include credentials, contact details or full CV text. Each object must use these string fields: '+JSON.stringify({title:c.title,source:c.source,location:c.location,cost:c.cost??'leave empty',reference:c.reference,url:'public HTTPS source URL or empty',checkedOn:'YYYY-MM-DD only if actually checked, otherwise empty',notes:'short evidence, caveats and next action'})+'. Do not set application, purchase or booking status; the user sets it. If no results qualify, return an empty array.'+(recovery?'':' Explain why if empty.');
+}
+export function workspaceImportRecoveryPrompt(kind,{updatesOnly=false}={}){
+  return resultExportInstruction(kind,{recovery:true,updatesOnly});
 }
 
 const followupTasks={

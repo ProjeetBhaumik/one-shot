@@ -4,7 +4,7 @@ The first product question is whether people can obtain a better usable outcome 
 
 ## Pilot
 
-Recruit 10–15 consenting active job seekers, preferably people unfamiliar with One Shot. No account is required for the test. Explain that participation is optional, they can stop at any point, and the facilitator will record only anonymous outcome measurements. Do not record email addresses, real CVs, prompts, chat transcripts, screens, or application histories. Use fictional cases below. No applications are submitted.
+Start with 3–5 consenting active job seekers, preferably people unfamiliar with One Shot. Expand to 10–15 only if initial sessions show meaningful benefit. No account is required for the test. Explain that participation is optional, they can stop at any point, and the facilitator will record only anonymous outcome measurements. Do not record email addresses, real CVs, prompts, chat transcripts, screens, or application histories. Use fictional cases below. No applications are submitted.
 
 Ask each person to use their usual device and AI assistant; keep that same assistant and model for both arms. Enable the same tool capabilities for each arm. Start with a fresh chat and provide exactly the same case cards. If live sources are unavailable, say so and assess the supplied fictional evidence only.
 
@@ -37,6 +37,10 @@ Fictional candidate applying to a junior analyst vacancy requiring SQL, Excel, d
 Task: give a useful CV review and improve the bullets without inventing accomplishments.
 
 Checklist: identifies missing evidence and prioritises edits; rewrites using only available facts or labelled placeholders; maps to job requirements; avoids claiming a real ATS score; provides a next action.
+
+## Short initial pass
+
+For the first 3–5 participants, the minimum useful test is one task with their usual AI and one with One Shot, followed by a return-to-workspace attempt. Ask what they would actually use again. Record completion, time to handoff, checklist scores, preference and the most important failure category. This is directional; don't wait for a full cohort to correct a repeated, obvious usability problem. Do not publish claims of superiority from this small pass.
 
 ## Anonymous record
 

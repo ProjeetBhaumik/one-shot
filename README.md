@@ -129,53 +129,27 @@ Do not copy pending submissions into external logs, public issue trackers or rep
 
 ## Outcome-first product roadmap
 
-Goal: make it easier to get a useful, actionable result from an AI assistant than starting from an empty chat. The library is a means to that outcome, not the outcome itself. Do not expand the scope without evidence of demand.
+Goal: make it easier to get an actionable result from AI than starting in an empty chat. Prioritise real use over a larger catalogue or more synthetic benchmark infrastructure.
 
-### Phase 1: First-use experience (P0)
-- [x] Explain the benefit and the no-account workflow on the landing page; make the guide optional.
-- [x] Feature the four flagship workflows above category browsing; avoid highlighting the raw catalogue size.
-- [x] Preserve the search brief in the chosen curated workflow; keep it temporary and clipboard-only.
-- [x] Use progressive disclosure for structured inputs, saved setups and result tracking; auto-compose the prompt while preserving deliberate manual edits.
-- [x] Show an illustrative deliverable and make assistant handoff the primary action.
-- [ ] Walk through on mobile, desktop and keyboard-only; test search to launch, saved setups, manual edits, workspace re-entry and unsupported searches. Verify first result handoff under 60 seconds with users.
-- [ ] Evaluate dedicated workflow pages and a simpler result-return experience; only replace dialogs if usability testing indicates benefit.
+### Ready for a small pilot
+- [x] No-account task-first discovery, category navigation, personalised prompts, saved setup and assistant handoff.
+- [x] Four flagship workflows: job search, CV review, shopping and holidays.
+- [x] Browser-local workspace: compare, selectively import, preserve status and notes, follow up, and export backups.
+- [x] Bring results back even if the user forgot to request a JSON export. Recovery instructions reformat an existing answer without inventing new evidence.
+- [x] Career workflow: reuse setup with consent, distinguish prior applications from saved leads, deduplicate, re-run searches, and link selected jobs to CV/application drafting.
+- [x] Initial synthetic benchmark and career holdouts; local importer and privacy regression coverage. These are exploratory, not proof of superiority over ordinary chat. Keep private cases and outputs outside Git.
+- [x] Live desktop walkthrough of discovery, job prompt setup and copying on the public site. No account required for these features.
 
-### Phase 2: Evidence of value (P0, parallel)
-- [ ] Run the existing 12-case paired flagship pack with identical model settings, inputs and evidence; capture actual baseline and candidate outputs privately.
-- [x] Implement three-arm value benchmark protocol: ordinary request, competent detailed baseline and One Shot; randomised blinded labels and per-case correctness, usefulness, critical failures, response time, token use and corrective turns. An initial eight-case synthetic pilot has been run privately; the complete pack, independent holdouts and real-user evidence remain outstanding.
-- [x] Add four prospective incomplete-intake fixtures before tuning.
-- [ ] Run fresh independent holdouts after any tuning; reject critical failures and retain losses and ties.
-- [ ] Verify real-world links, availability and prices on separate live cases where feasible. Do not imply offline fixture tests prove live research accuracy.
-- [ ] Promote only workflows that show material, repeatable improvement; communicate methodology and limitations plainly.
+### Next: learn from real use
+- [ ] Run a short, consenting pilot with 3–5 people first, starting with job search and CV review. Observe discovery, handoff and returning a result, using their usual AI assistant and no private content collection. See [user validation](docs/user-validation.md).
+- [ ] Compare each participant's usual AI workflow with One Shot. Record raw counts, task success, preference, factual mistakes, friction and whether they actually return. Check real source links, prices or vacancies independently where applicable.
+- [ ] Fix recurring usability or reliability blockers, including mobile and keyboard accessibility. Run focused regression or holdout checks when making changes; do not require a large benchmark suite for every minor change.
+- [ ] If first users see clear value, expand the pilot to 10–15 participants and refine the positioning. If not, narrow to the strongest task instead of adding features.
 
-### Phase 3: Career flagship (P1, validate before expanding)
-- [x] Reuse the existing browser-local job-search setup in CV review and application drafting through an explicit per-run opt-in. Excludes salary/exclusions and previous applications; reset or forget the original setup to remove it.
-- [x] Connect search results to the existing job tracker; test duplicate detection, source dates, fit evidence, status and next actions. New job imports are individually selectable; application status can be changed directly on a job card. Existing notes and statuses are preserved during import.
-- [x] From one selected job in Workspace, open a role-specific CV review or application drafting workflow using only role, employer, location and reference. No notes, salary, links or status included; no automatic sending or status changes.
-- [x] Add a direct opt-in repeat job search action with tracker scope and coverage instructions, and a direct result-import action within the originating workflow. Test a synthetic second import without overwriting application statuses.
-- [x] Test synthetic career journeys with actual model responses and a second search. Local import and deduplication regression tests, an offline two-round replay through the real importer and linked task handoffs, and three fresh fictional holdouts comparing the original and condensed job-search prompt have been completed. The condensed version passed 9/9 rubric checks, the original 8/9, with 1 preference and 2 ties; two condensed exports parsed correctly, one original export failed. These exploratory model evaluations are not live checks or proof of superiority over normal chat. No private CVs or credentials in fixtures, Git or public assets.
-- [ ] Verify the deployed employment workflow with real public vacancies, and observe consenting job seekers completing a repeat search and import on their own devices. Do not expand the career product before evaluating this evidence.
-
-### Phase 4: User validation (P1, requires consenting participants)
-- [x] Prepare a privacy-preserving [first-user validation protocol](docs/user-validation.md), with fictional cases, counterbalanced assignment, shared scoring and predefined decision thresholds.
-- [ ] Recruit 10–15 consenting active job seekers; run the protocol against their usual AI process.
-- [ ] Measure completion without assistance, handoff time, preference, factual errors, abandonment and independently reported repeat use.
-- [ ] Initial targets: 80% unaided completion, under 60 seconds to handoff, 70% prefer the result, 40% return within two weeks. Small sample; report raw counts.
-- [ ] Review qualitative feedback; fix observed blockers before expanding. If value or repeat use is weak, narrow, pivot or stop rather than adding features.
-- [ ] Do not collect private CVs, emails or raw prompts; any analytics must be separately reviewed and disclosed.
-
-### Phase 5: Distribution (P2, after first-user evidence)
-- [ ] Create a focused public landing page for the winning workflow and truthful example deliverables; add metadata and shareable links.
-- [ ] Draft truthful demos and outreach for relevant communities; obtain approval before posting under the owner's identity.
-- [ ] Track acquisition and conversion using privacy-conscious opt-in feedback or aggregate metrics; test channel effectiveness.
-
-### Phase 6: Monetisation (P3, after repeat use)
-- [ ] Interview repeat users about willingness to pay for automation, monitoring or sync rather than prompt access.
-- [ ] Model delivery costs, quota limits, abuse scenarios and margins; obtain explicit approval before adding any paid dependency or billing.
-- [ ] If validated, scope one premium pilot with privacy, security, data deletion and rollback tests.
-
-### Deferred
-Community remains restricted; keep its existing security and moderation controls. Defer groups, enterprise, expanded account providers, mass catalogue growth and paid AI execution until demand is demonstrated. Existing private local data and security boundaries must be preserved.
+### Only after demonstrated repeat use
+- Improve distribution for the winning workflow with truthful examples; test acquisition.
+- Interview repeat users about paying for automation, monitoring or sync, rather than mere prompt access. Estimate costs, abuse risks and margins before enabling billing or any paid dependency.
+- Defer groups, enterprise, new account providers, mass catalogue expansion and paid AI execution. Community stays restricted with existing moderation and security. Preserve local private data and security boundaries.
 
 ## Starter Shot trials
 

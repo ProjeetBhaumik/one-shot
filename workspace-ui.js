@@ -1,11 +1,12 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,selectNewImports,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief,jobContextLimit} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,selectNewImports,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief,jobContextLimit,workspaceImportRecoveryPrompt} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
   const byId=id=>document.getElementById(id);
   const dialog=byId('workspace-dialog'), tabs=byId('workspace-tabs'), list=byId('workspace-list'), editor=byId('workspace-editor'), importPanel=byId('workspace-import-panel');
   const notice=byId('workspace-status'), editorNotice=byId('workspace-editor-status'), importNotice=byId('workspace-import-status'), importText=byId('workspace-import-text');
-  const onlyUpdates=byId('workspace-update-only');
+  const onlyUpdates=byId('workspace-update-only'),importHelp=byId('workspace-import-help'),importHelper=byId('workspace-import-helper'),helperStatus=byId('workspace-helper-status');
+  function refreshHelper(){importHelper.value=workspaceImportRecoveryPrompt(kind,{updatesOnly:onlyUpdates.checked});helperStatus.textContent='';}
   const filter=byId('workspace-filter'), statusFilter=byId('workspace-status-filter'), compare=byId('workspace-compare');
   const recheck=byId('workspace-recheck'),recheckLabel=byId('workspace-recheck-label');
   const followup=byId('workspace-followup-panel'),followupActions=byId('workspace-followup-actions'),followupText=byId('workspace-followup-text'),followupStatus=byId('workspace-followup-status');
@@ -20,7 +21,7 @@ export function initWorkspace({runWorkflow}) {
   function load(){return readWorkspace(localStorage);}
   function showError(target,error){target.textContent=error instanceof Error?error.message:'Workspace unavailable.';}
   function clearEditor(){editing=null;editor.reset();editor.hidden=true;editorNotice.textContent='';}
-  function clearImport(){pending=null;importText.value='';onlyUpdates.checked=false;importPanel.hidden=true;importNotice.textContent='';byId('workspace-import-preview').replaceChildren();byId('workspace-import-confirm').disabled=true;}
+  function clearImport(){pending=null;importText.value='';onlyUpdates.checked=false;importHelp.open=false;refreshHelper();importPanel.hidden=true;importNotice.textContent='';byId('workspace-import-preview').replaceChildren();byId('workspace-import-confirm').disabled=true;}
   function confirmDiscard(){return (editor.hidden&&importPanel.hidden)||window.confirm('Discard the unsaved workspace form?');}
   function options(select,values,all=false){select.replaceChildren(...(all?['All statuses',...values]:values).map(value=>new Option(value,all&&value==='All statuses'?'':value)));}
   function setKind(next){
@@ -203,7 +204,11 @@ export function initWorkspace({runWorkflow}) {
   byId('workspace-import-cancel').addEventListener('click',()=>{clearImport();byId('workspace-import').focus();});
   function invalidateImport(){pending=null;byId('workspace-import-confirm').disabled=true;byId('workspace-import-preview').replaceChildren();importNotice.textContent='';}
   importText.addEventListener('input',invalidateImport);
-  onlyUpdates.addEventListener('change',invalidateImport);
+  onlyUpdates.addEventListener('change',()=>{invalidateImport();refreshHelper();});
+  byId('workspace-copy-helper').addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(importHelper.value);helperStatus.textContent='Copied. Paste into the same AI conversation.';}
+    catch{importHelper.focus();importHelper.select();helperStatus.textContent='Copy the selected instructions manually.';}
+  });
   function readyToSave(){
     byId('workspace-import-confirm').disabled=!pending||(!pending.newSelected.size&&!pending.selected.size);
     if(pending)importNotice.textContent=pending.newSelected.size+' of '+pending.added.length+' new selected, '+pending.selected.size+' of '+pending.plan.updates.length+' research updates selected, '+(pending.plan.skipped.length+(pending.onlyUpdates?pending.plan.added.length:0))+' ineligible/skipped. Updates remain off until selected.';
@@ -216,11 +221,9 @@ export function initWorkspace({runWorkflow}) {
       pending={text:importText.value,parsed,plan,added,onlyUpdates:onlyUpdates.checked,selected:new Set(),newSelected:new Set(added.map((_,index)=>index))};
       for(const [index,item] of added.entries()){
         const li=element('li');
-        if(kind==='jobs'){
-          const label=element('label',undefined,'workspace-checkbox');const box=document.createElement('input');box.type='checkbox';box.checked=true;
-          label.append(box,element('strong',item.title+' at '+item.source));li.append(label);
-          box.addEventListener('change',()=>{if(!pending)return;if(box.checked)pending.newSelected.add(index);else pending.newSelected.delete(index);readyToSave();});
-        }else li.append(element('strong',item.title));
+        const label=element('label',undefined,'workspace-checkbox');const box=document.createElement('input');box.type='checkbox';box.checked=true;
+        label.append(box,element('strong',item.title+(kind==='jobs'?' at '+item.source:'')));li.append(label);
+        box.addEventListener('change',()=>{if(!pending)return;if(box.checked)pending.newSelected.add(index);else pending.newSelected.delete(index);readyToSave();});
         li.append(element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));
         const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);
       }
@@ -256,7 +259,7 @@ export function initWorkspace({runWorkflow}) {
   });
   byId('workspace-followup-import').addEventListener('click',()=>{
     if(!confirmDiscard())return;
-    clearEditor();clearImport();clearFollowup();importPanel.hidden=false;onlyUpdates.checked=true;importText.focus();
+    clearEditor();clearImport();clearFollowup();importPanel.hidden=false;onlyUpdates.checked=true;refreshHelper();importText.focus();
   });
   byId('workspace-cost-start').addEventListener('click',()=>{if(!costPanel.hidden){costPanel.querySelector('select')?.focus();}});
   byId('workspace-followup-start').addEventListener('click',()=>{

@@ -449,7 +449,7 @@ function preparedPrompt(shot){
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
-  document.querySelector('#workspace-import-from-shot').hidden=!workspaceFormat.checked;
+  document.querySelector('#workspace-import-from-shot').hidden=!kind;
   workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the full AI response (with its JSON results block) into Workspace to compare and track it. ':'')+
     (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,jobContextLimit)+' of '+activeTracker.length+' tracked jobs (applications and outcomes first). ':'Tracker context is off. ')+
       'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
@@ -461,6 +461,7 @@ function configureWorkspace(shot){
   const kind=currentWorkspaceKind(shot);
   activeTracker=[];workspaceFormat.checked=false;workspaceTracker.checked=false;workspaceOptions.open=false;
   workspaceOptions.hidden=!kind;
+  document.querySelector('#workspace-import-from-shot').hidden=!kind;
   document.querySelector('#workspace-tracker-option').hidden=kind!=='jobs';
   if(kind)workspaceNote();
 }
@@ -504,7 +505,7 @@ document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
   const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
 });
 document.querySelector('#workspace-import-from-shot').addEventListener('click',()=>{
-  const kind=currentWorkspaceKind();if(kind&&workspaceFormat.checked)workspaceUi.open(kind,{importResults:true});
+  const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind,{importResults:true});
 });
 function setupPersonalization(shot,brief){
   configureWorkspace(shot);configureCareer(shot);
