@@ -20,3 +20,12 @@ test('curated prompt IDs remain unique and the four core templates state key unc
     assert.ok(shot.content.length>100,shot.id);
   }
 });
+
+test('CV review defaults to qualitative feedback and excludes untested file categories from requested scores',()=>{
+  const cv=starterShots.find(s=>s.id==='cv-review-ats-audit').content;
+  assert.match(cv,/Only if the user explicitly requests a numerical score/);
+  assert.match(cv,/omit that entire category from numerical scoring/);
+  assert.match(cv,/without file extraction and visual inspection, omit both ATS parse readiness and structure\/readability/);
+  assert.match(cv,/If an excerpt or incomplete CV is supplied, withhold the numerical overall score/);
+  assert.match(cv,/Do not numerically re-score hypothetical revisions/);
+});
