@@ -29,3 +29,13 @@ test('CV review defaults to qualitative feedback and excludes untested file cate
   assert.match(cv,/If an excerpt or incomplete CV is supplied, withhold the numerical overall score/);
   assert.match(cv,/Do not numerically re-score hypothetical revisions/);
 });
+
+test('job search keeps compensation gates, history uncertainty and clean exports explicit',()=>{
+  const job=starterShots.find(s=>s.id==='job-search-agent').content;
+  assert.match(job,/Hard constraints are gates/);
+  assert.match(job,/Hard salary floors require evidence/);
+  assert.match(job,/no submission inference from alerts or silence/);
+  assert.match(job,/not guaranteed never applied/);
+  assert.match(job,/do not mix conditional or duplicate leads into new eligible results/);
+  assert.match(job,/Never submit applications, contact employers or create accounts/);
+});

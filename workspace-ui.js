@@ -1,4 +1,4 @@
-import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief} from './workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planResearchImport,selectNewImports,applyResearchUpdates,maxBackupSize,backupWorkspace,restoreWorkspace,workspaceFollowupPrompt,researchWarnings,comparisonCurrencies,compareCosts,careerTaskBrief} from './workspace.js';
 import {assistantFor} from './shot-workflows.js';
 
 export function initWorkspace({runWorkflow}) {
@@ -133,7 +133,22 @@ export function initWorkspace({runWorkflow}) {
     if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
       const card=element('article',undefined,'workspace-record');
-      const top=element('div',undefined,'workspace-record-top');top.append(element('h3',record.title),element('span',record.status,'workspace-state'));card.append(top);
+      const top=element('div',undefined,'workspace-record-top');top.append(element('h3',record.title));
+      if(kind==='jobs'){
+        const statusSelect=element('select',undefined,'workspace-status-quick');statusSelect.id='workspace-status-'+record.id;
+        statusSelect.setAttribute('aria-label','Application status for '+record.title+' at '+record.source);
+        options(statusSelect,params().statuses);statusSelect.value=record.status;
+        statusSelect.addEventListener('change',()=>{
+          if(!editor.hidden||!importPanel.hidden){statusSelect.value=record.status;notice.textContent='Finish or cancel the current form before changing a status.';return;}
+          try{
+            const next=statusSelect.value;
+            writeWorkspace(localStorage,updateRecord(load(),record,{...record,status:next}));
+            render();notice.textContent='Application status saved: '+next+'.';
+            (byId(statusSelect.id)??statusFilter).focus();
+          }catch(error){statusSelect.value=record.status;showError(notice,error);}
+        });top.append(statusSelect);
+      }else top.append(element('span',record.status,'workspace-state'));
+      card.append(top);
       const meta=[record.source,record.location,record.cost].filter(Boolean).join(' · ');if(meta)card.append(element('p',meta,'workspace-meta'));
       if(record.reference)card.append(element('p','Reference: '+record.reference,'workspace-meta'));
       card.append(element('p',record.checkedOn?'Checked date supplied: '+record.checkedOn:'Not independently verified','workspace-meta'));
@@ -190,16 +205,25 @@ export function initWorkspace({runWorkflow}) {
   importText.addEventListener('input',invalidateImport);
   onlyUpdates.addEventListener('change',invalidateImport);
   function readyToSave(){
-    byId('workspace-import-confirm').disabled=!pending||(!pending.added.length&&!pending.selected.size);
+    byId('workspace-import-confirm').disabled=!pending||(!pending.newSelected.size&&!pending.selected.size);
+    if(pending)importNotice.textContent=pending.newSelected.size+' of '+pending.added.length+' new selected, '+pending.selected.size+' of '+pending.plan.updates.length+' research updates selected, '+(pending.plan.skipped.length+(pending.onlyUpdates?pending.plan.added.length:0))+' ineligible/skipped. Updates remain off until selected.';
   }
   function previewImport(){
     invalidateImport();const preview=byId('workspace-import-preview');
     try{
       const parsed=parseAIRecords(kind,importText.value);const plan=planResearchImport(load(),parsed);
       const added=onlyUpdates.checked?[]:plan.added;
-      pending={text:importText.value,parsed,plan,added,onlyUpdates:onlyUpdates.checked,selected:new Set()};
-      importNotice.textContent=added.length+' new, '+plan.updates.length+' eligible research updates, '+(plan.skipped.length+(onlyUpdates.checked?plan.added.length:0))+' skipped. Updates are off until you select them.';
-      for(const item of added){const li=element('li');li.append(element('strong',item.title),element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);}
+      pending={text:importText.value,parsed,plan,added,onlyUpdates:onlyUpdates.checked,selected:new Set(),newSelected:new Set(added.map((_,index)=>index))};
+      for(const [index,item] of added.entries()){
+        const li=element('li');
+        if(kind==='jobs'){
+          const label=element('label',undefined,'workspace-checkbox');const box=document.createElement('input');box.type='checkbox';box.checked=true;
+          label.append(box,element('strong',item.title+' at '+item.source));li.append(label);
+          box.addEventListener('change',()=>{if(!pending)return;if(box.checked)pending.newSelected.add(index);else pending.newSelected.delete(index);readyToSave();});
+        }else li.append(element('strong',item.title));
+        li.append(element('span',[item.source,item.location,item.cost,item.reference,item.checkedOn,item.url,item.notes].filter(Boolean).join(' · ')));
+        const warnings=researchWarnings(item);if(warnings.length)li.append(element('span','Recheck: '+warnings.join(' · '),'workspace-warning'));preview.append(li);
+      }
       for(const {item,match} of plan.updates){
         const li=element('li',undefined,'workspace-update-preview'),label=element('label',undefined,'workspace-checkbox');
         const checkbox=document.createElement('input');checkbox.type='checkbox';
@@ -224,8 +248,8 @@ export function initWorkspace({runWorkflow}) {
       const records=load(),plan=planResearchImport(records,pending.parsed);
       if(JSON.stringify(plan)!==JSON.stringify(pending.plan)){previewImport();importNotice.textContent='Saved records changed. Review the updated preview before importing.';return;}
       const updated=applyResearchUpdates(records,plan,[...pending.selected]);
-      const newRecords=pending.added.map(item=>makeRecord(kind,item,crypto.randomUUID()));
-      const count=pending.selected.size;const skipped=plan.skipped.length+plan.updates.length-count+(pending.onlyUpdates?plan.added.length:0);
+      const newRecords=selectNewImports(plan,[...pending.newSelected]).map(item=>makeRecord(kind,item,crypto.randomUUID()));
+      const count=pending.selected.size;const skipped=plan.skipped.length+plan.updates.length-count+plan.added.length-newRecords.length;
       writeWorkspace(localStorage,[...updated,...newRecords]);
       clearImport();render();notice.textContent=newRecords.length+' new entries saved, '+count+' research updates applied, '+skipped+' skipped. Existing statuses and personal notes are unchanged.';byId('workspace-import').focus();
     }catch(error){showError(importNotice,error);}

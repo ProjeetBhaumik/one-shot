@@ -145,6 +145,13 @@ export function planResearchImport(existing,incoming,today=new Date().toISOStrin
   }
   return {added:plan.added,updates,skipped};
 }
+// Preview selections are indexes into the exact plan revalidated at save time.
+export function selectNewImports(plan, selectedIndexes){
+  if(!Array.isArray(plan?.added)||!Array.isArray(selectedIndexes)||new Set(selectedIndexes).size!==selectedIndexes.length||
+    selectedIndexes.some(index=>!Number.isInteger(index)||index<0||index>=plan.added.length))throw new Error('Invalid new-entry selection.');
+  const selected=new Set(selectedIndexes);
+  return plan.added.filter((_,index)=>selected.has(index));
+}
 export function applyResearchUpdates(existing,plan,selectedIds,now=new Date().toISOString()){
   const selected=new Set(selectedIds);
   if(selected.size!==selectedIds.length||[...selected].some(id=>!plan.updates.some(update=>update.match.id===id)))throw new Error('Invalid research update selection.');

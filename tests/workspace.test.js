@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,planResearchImport,applyResearchUpdates,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
+import {workspaceKey,workspaceKinds,workspaceConfig,workspaceKind,readWorkspace,writeWorkspace,makeRecord,updateRecord,possibleDuplicate,parseAIRecords,planImport,backupWorkspace,restoreWorkspace,jobSearchContext,workspacePrompt,workspaceFollowupPrompt,planResearchImport,selectNewImports,applyResearchUpdates,researchWarnings,safeRecordUrl,maxRecords} from '../workspace.js';
 import {chatLaunch} from '../shot-workflows.js';
 const now='2026-01-01T00:00:00.000Z';
 const job=(id,overrides={})=>makeRecord('jobs',{title:'Software engineer',source:'Example company',location:'London',reference:'role-1',...overrides},id,now);
@@ -221,4 +221,27 @@ test('two successive job searches retain application status and import only new 
   writeWorkspace(storage,final);
   assert.deepEqual(readWorkspace(storage).map(r=>[r.reference,r.status]),[['req-a','Applied'],['req-b','Saved']]);
   assert.equal(readWorkspace(storage)[0].notes,'PRIVATE_INTERVIEW_NOTES');
+});
+
+
+test('selected new jobs retain preview order, reject stale indexes, and do not change applied records',()=>{
+  const applied=job('a',{status:'Applied',notes:'private notes'});
+  const incoming=parseAIRecords('jobs',JSON.stringify([
+    {title:'Software engineer',source:'Example company',location:'London',reference:'role-1'},
+    {title:'Software engineer',source:'Example company',location:'London',reference:'role-2'},
+    {title:'Data engineer',source:'Example company',location:'London',reference:'role-3'}
+  ]));
+  const plan=planResearchImport([applied],incoming,'2026-01-03');
+  assert.deepEqual(selectNewImports(plan,[1,0]).map(x=>x.reference),['role-2','role-3']);
+  const chosen=selectNewImports(plan,[1]);
+  assert.deepEqual(chosen.map(x=>x.reference),['role-3']);
+  assert.deepEqual(selectNewImports(plan,[]),[]);
+  for(const indexes of [[-1],[2],[0,0],[0.5]])assert.throws(()=>selectNewImports(plan,indexes),/Invalid new-entry selection/);
+  const storage=store();writeWorkspace(storage,[applied,...chosen.map(x=>makeRecord('jobs',x,'new',now))]);
+  const after=readWorkspace(storage);
+  assert.deepEqual(after.map(x=>[x.reference,x.status]),[['role-1','Applied'],['role-3','Saved']]);
+  const updated=updateRecord(after,after[0],{...after[0],status:'Interview'},'2026-01-02T00:00:00Z');
+  assert.equal(updated[0].notes,'private notes');assert.equal(updated[0].status,'Interview');
+  assert.equal(updated[0].createdAt,after[0].createdAt);assert.equal(updated[1].status,'Saved');
+  assert.throws(()=>updateRecord(updated,after[0],{...after[0],status:'Rejected'}),/changed/);
 });

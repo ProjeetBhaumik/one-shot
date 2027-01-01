@@ -362,6 +362,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .workspace-record { border:1px solid var(--line);background:var(--field);padding:13px;min-width:0;overflow-wrap:anywhere; }
 .workspace-record-top { display:flex;align-items:flex-start;justify-content:space-between;gap:9px; }
 .workspace-record h3 { font:700 17px/1.35 system-ui,sans-serif;margin:0 0 7px; }
+.workspace-status-quick { width:auto;max-width:125px;min-width:88px;font:12px var(--mono);padding:4px;flex:none; }
 .workspace-state { border:1px solid var(--line);padding:3px 6px;font:12px var(--mono);flex:none; }
 .workspace-meta { font-size:13px;color:var(--muted);margin:4px 0; }
 .workspace-notes { white-space:pre-wrap;font-size:14px;margin:9px 0;max-height:180px;overflow:auto; }
