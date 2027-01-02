@@ -19,3 +19,17 @@ Initial eight candidates had high absolute quality but none met the existing 10-
 - Find ways to reduce my household bills: 99.0 / 100, baseline 100.0 / 100
 - Turn old family photos into an organised archive: 100.0 / 100, baseline 94.3 / 100
 - Make sense of a confusing pile of paperwork: 100.0 / 100, baseline 99.0 / 100
+
+## Second discovery release
+
+Eight new original concepts tested on 24 paired fictional cases; same prospective discovery gate and rubric. The sample has no real user outcomes. Official guidance and public discussions informed problem discovery; no external prompt was copied.
+
+- Build a refund or complaint case from my evidence: 98.7 / 100, baseline 95.7 / 100
+- Prepare a useful brief for a medical appointment: 100.0 / 100, baseline 100.0 / 100
+- Plan a day out around specific accessibility needs: 99.0 / 100, baseline 100.0 / 100
+- Turn an idea into a small experiment that teaches me something: 100.0 / 100, baseline 94.0 / 100
+- Work out why my recipe went wrong: 97.0 / 100, baseline 97.0 / 100
+- Find out what is wrong with my everyday device before replacing it: 96.7 / 100, baseline 93.0 / 100
+- Turn scattered customer feedback into the next product experiment: 100.0 / 100, baseline 97.0 / 100
+
+Retained privately: Turn objects or artwork I own into a small exhibition.

@@ -24,7 +24,7 @@ test('new editorial groups never render as empty placeholders',()=>{
   assert.equal(discoverCategory('finance',nonFinance),null);
   const candidate={id:'synthetic-finance',category:'Finance'};
   assert.deepEqual(discoverCategory('finance',[...nonFinance,candidate]).shots,[candidate]);
-  assert.equal(discoverCategory('health',[...shots,candidate]),null);
+  assert.equal(discoverCategory('health',[...shots.filter(s=>s.category!=='Health & Fitness'),candidate]),null);
 });
 
 test('rotating examples match real Shots and stay within each curated category', async()=>{

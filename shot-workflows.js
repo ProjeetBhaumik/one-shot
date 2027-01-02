@@ -1,6 +1,13 @@
 // Explicit, curated form definitions. Never derive fields from untrusted prompts.
 const field = (label, hint, multiline = false) => ({ label, hint, multiline });
 const workflows = {
+  "refund-evidence-pack": [field("Purchase and jurisdiction", "e.g. faulty headphones, UK; remove identifying details"), field("Price, remedy and timeline", "e.g. £120 + £5 delivery, not yet refunded", true), field("Evidence and correspondence", "Summarise redacted receipt and replies", true)],
+  "medical-appointment-brief": [field("Appointment purpose", "e.g. routine review; omit identifiers"), field("Observations and timeline", "Use brief non-identifying notes, or add details privately in your AI assistant", true), field("Questions and relevant records", "e.g. medicine dose unknown; questions to ask", true)],
+  "accessible-day-out": [field("Area, date and group", "e.g. city centre, Saturday, 2 people"), field("Non-negotiable access requirements", "e.g. step-free route, seating every 100m", true), field("Interests, budget and fallback", "e.g. museum, £30 total; alternative if lift unavailable", true)],
+  "experiment-design-pilot": [field("Idea, hypothesis and decision", "e.g. testing two print settings"), field("Variables, resources and constraints", "e.g. 20 test pages, two printers", true), field("Outcome and measurement", "e.g. smudged pages per run, same paper", true)],
+  "recipe-failure-detective": [field("Recipe and expected result", "e.g. cookies should be thick and crisp"), field("Ingredients, quantities and steps", "e.g. butter melted rather than creamed", true), field("Actual result and substitutions", "e.g. spread flat, skipped chilling", true)],
+  "device-troubleshooting-triage": [field("Device and model", "e.g. wireless keyboard, model unknown"), field("Symptoms and recent changes", "e.g. intermittently disconnects since laptop update", true), field("Checks already tried and data safety", "e.g. works on another laptop; backup available", true)],
+  "customer-feedback-to-pilot": [field("Product and decision", "e.g. improve onboarding or pricing page"), field("Anonymised feedback and sample", "e.g. five support messages; remove identifiers", true), field("Constraints and success metric", "e.g. one week; completion rate and support requests", true)],
   "oral-history-interview": [field("Person and topic", "e.g. grandparent, early working life"), field("Time and consent boundaries", "e.g. 30 minutes, notes only"), field("What do you already know?", "Use general themes rather than sensitive details", true)],
   "check-a-claim-before-sharing": [field("Claim or headline", "Type the exact wording, without identifying private people", true), field("Where and when did you see it?", "e.g. forwarded screenshot, date unknown"), field("Depth", "Quick check or deeper evidence review")],
   "garden-from-site-conditions": [field("Region and space", "e.g. UK, 2m × 1m balcony"), field("Light, soil, watering and exposure", "e.g. morning sun, windy, pots", true), field("Time, budget and safety constraints", "e.g. 15 minutes/week, pet access", true)],
@@ -99,7 +106,7 @@ export function chatLaunch(content, trustedOriginal, provider = 'chatgpt') {
   } catch { /* Invalid Unicode falls back to clipboard. */ }
   return {href:url,copy:true};
 }
-export const featuredIds = ["job-search-agent","family-photo-archive-plan","spreadsheet-error-detective","quote-scope-audit","shopping-research-agent","holiday-finder","cv-review-ats-audit"];
+export const featuredIds = ["job-search-agent","refund-evidence-pack","recipe-failure-detective","family-photo-archive-plan","shopping-research-agent","holiday-finder","cv-review-ats-audit"];
 
 // Flagship workflows have deliberately scoped local configurations; no account or server storage.
 const flagship = new Map([
@@ -145,6 +152,13 @@ export function saveWorkflowSetup(storage, id, values) {
 
 // Short examples of deliverables, not fabricated live recommendations.
 const examples = Object.freeze({
+  "refund-evidence-pack": "A factual complaint draft, reconciled remedy amount and evidence-led escalation plan.",
+  "medical-appointment-brief": "A concise private appointment brief with a reported timeline, unanswered questions and relevant records to bring.",
+  "accessible-day-out": "A conditional itinerary with route-by-route access evidence, rest stops, cost and alternatives.",
+  "experiment-design-pilot": "A reproducible small experiment card with a fair comparison, data log and decision rule.",
+  "recipe-failure-detective": "A ranked cause analysis and a safe one-variable comparison for the next attempt.",
+  "device-troubleshooting-triage": "A safe diagnostic decision tree, test log and conditional repair decision.",
+  "customer-feedback-to-pilot": "A problem-evidence matrix and a small experiment with a measurable success criterion.",
   "oral-history-interview": "A non-leading interview plan and an evidence-backed chronology with consent boundaries.",
   "check-a-claim-before-sharing": "Individual claims separated and checked against primary evidence, with uncertainty labelled.",
   "garden-from-site-conditions": "A small planting plan with site-specific suitability, care schedule and safety checks.",
@@ -165,6 +179,13 @@ export function workflowExample(id) { return Object.hasOwn(examples,id) ? exampl
 
 // Small illustrative output excerpts, with fictional data and no external links.
 const exampleRows=Object.freeze({
+  "refund-evidence-pack": ["Evidence E01 · Receipt: £120 + £5 delivery. No refund received yet.","Request · £125, subject to verified local rules and appropriate remedy."],
+  "medical-appointment-brief": ["Timeline · Intermittent discomfort for 6 weeks; worse when typing (reported).","Question · Discuss what to monitor and when to seek further help."],
+  "accessible-day-out": ["Venue A · Level entrance confirmed in example; toilet details unresolved.","Transport · £10 return for two; verify lift before committing."],
+  "experiment-design-pilot": ["Metric · Number of smudged pages out of 10, by setting.","Design · Alternate settings across document types; log conditions before inspecting outcomes."],
+  "recipe-failure-detective": ["Possible cause · Melted butter; compare against original creaming method.","Next trial · Keep quantities constant; test one change before adjusting recipe."],
+  "device-troubleshooting-triage": ["Test · Try a different compatible port; note whether disconnects continue.","Interpretation · If only one laptop affected, examine settings before replacement."],
+  "customer-feedback-to-pilot": ["Checkout friction · 2 distinct respondents; 1 positive counterexample.","Pilot · Compare completion and errors; sample is not a market-demand estimate."],
   "oral-history-interview": ["Question · What do you remember about your first day at work?","Chronology · Move date 1957–1960; conflicting memories, documentary confirmation pending."],
   "check-a-claim-before-sharing": ["Claim · 5,000 to 6,000 is a 20% increase, not doubling.","Source · Counts not yet verified; check original annual transport report."],
   "garden-from-site-conditions": ["Pilot · Start with two containers suited to measured light; verify mature size.","Safety · Exclude plants with unverified pet toxicity; check authoritative guidance."],

@@ -2,12 +2,12 @@
 const groups = [
   {id:'finance', name:'Finance & money', description:'Understand spending, investments and financial decisions with evidence.', categories:['Finance']},
   {id:'property', name:'Property & living', description:'Compare homes, housing costs and practical moving options.', categories:['Property']},
-  {id:'health', name:'Health & fitness', description:'Plan balanced routines and prepare for informed health conversations.', categories:['Health & Fitness']},
-  {id:'business', name:'Business & entrepreneurship', description:'Research markets, test business ideas and plan growth.', categories:['Business']},
+  {id:'health', name:'Health & fitness', description:'Prepare for informed conversations with healthcare professionals.', categories:['Health & Fitness']},
+  {id:'business', name:'Business & entrepreneurship', description:'Understand customer problems and test product improvements.', categories:['Business']},
   {id:'technology', name:'Technology & engineering', description:'Solve technical problems and evaluate systems carefully.', categories:['Technology']},
   {id:'administration', name:'Consumer rights & administration', description:'Understand documents, compare services and organise paperwork.', categories:['Administration']},
   {id:'career', name:'Career', description:'Find roles, strengthen your CV and write applications.', categories:['Career']},
-  {id:'travel', name:'Travel', description:'Find holidays, flights and accommodation that fit your budget.', categories:['Travel']},
+  {id:'travel', name:'Travel', description:'Plan holidays, travel and days out around your budget and needs.', categories:['Travel']},
   {id:'shopping', name:'Shopping', description:'Research products, compare offers and make better purchases.', categories:['Shopping']},
   {id:'learning', name:'Learning', description:'Understand difficult topics and learn from your mistakes.', categories:['Learning']},
   {id:'work', name:'Work & projects', description:'Plan projects, organise information and turn ideas into action.', categories:['Work','Planning','Product building']},
@@ -27,6 +27,13 @@ export function discoverCategory(id, shots) {
 
 // Examples are tied to available editorial Shots, not speculative categories.
 const examples = new Map([
+  ["refund-evidence-pack",["Build a refund or complaint case from my evidence","Get a refund for a faulty purchase","Draft a complaint to a seller about a damaged order"]],
+  ["medical-appointment-brief",["Prepare a useful brief for a medical appointment","Prepare questions for my doctor appointment","Organise symptom notes before seeing a clinician"]],
+  ["accessible-day-out",["Plan a day out around specific accessibility needs","Find a step free day out","Plan a wheelchair accessible outing"]],
+  ["experiment-design-pilot",["Turn an idea into a small experiment that teaches me something","Design a small experiment to test a hypothesis","Plan a controlled experiment with a comparison"]],
+  ["recipe-failure-detective",["Work out why my recipe went wrong","Why did my cookies spread flat","Troubleshoot a failed baking recipe"]],
+  ["device-troubleshooting-triage",["Find out what is wrong with my everyday device before replacing it","Troubleshoot a broken printer","How can I fix my broken headphones"]],
+  ["customer-feedback-to-pilot",["Turn scattered customer feedback into the next product experiment","Analyse customer feedback to prioritise improvements","Turn user complaints into a product pilot"]],
   ["oral-history-interview",["Capture a relative’s stories before they are forgotten","Prepare a family oral history interview","Record family stories with consent"]],
   ["check-a-claim-before-sharing",["Check whether a claim is worth believing or sharing","Fact check a viral claim","Verify a claim before forwarding it"]],
   ["garden-from-site-conditions",["Plan a garden that suits my actual space","Plan a balcony garden with limited sunlight","Choose plants for my garden"]],

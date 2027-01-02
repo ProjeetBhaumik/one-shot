@@ -34,7 +34,7 @@ export const holdoutCases=[
  ['recipe ideas for leftover pasta',D],['turn meeting minutes into tasks',M],['explain my mistake on a maths exercise',T],
  ['organise a club event with volunteers',E],['make the middle of my novel more interesting',W],['create an app to manage my prompts',B],
  ['review my tenancy agreement',null],['write a wedding speech',null],['find a good mortgage lender',null],['buy a bond for retirement',null],
- ['how can I fix my broken headphones',null],['how do I change my flight booking',null],['how to get a driving licence',null],['learn Python basics',null],['convert a PDF to Word',null],
+ ['how can I fix my broken headphones','device-troubleshooting-triage'],['how do I change my flight booking',null],['how to get a driving licence',null],['learn Python basics',null],['convert a PDF to Word',null],
 ];
 export function evaluateSearch(rank=rankShots,cohort=cases){
   const all=[firstShot,...starterShots];
