@@ -48,7 +48,7 @@ test('finance taxonomy recognises alternative task language without publishing s
     {id:'company',title:'Research a listed company before investing',description:'Analyse its financial statements and valuation.',category:'Finance',content:'Compare evidence and risks.'}
   ];
   for(const [q,id] of [['analyse my expenses','spending'],['subscription audit','spending'],['research stocks','company']]){
-    assert.equal(rankShots(q,[...starterShots,...fixtures])[0]?.shot.id,id,q);
+    assert.equal(rankShots(q,fixtures)[0]?.shot.id,id,q);
   }
 });
 

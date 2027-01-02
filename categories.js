@@ -13,7 +13,7 @@ const groups = [
   {id:'work', name:'Work & projects', description:'Plan projects, organise information and turn ideas into action.', categories:['Work','Planning','Product building']},
   {id:'decisions', name:'Decision making', description:'Compare options, challenge assumptions and reduce uncertainty.', categories:['Decision Making']},
   {id:'everyday', name:'Everyday life', description:'Practical help with everyday tasks and routines.', categories:['Everyday']},
-  {id:'creative', name:'Writing & creativity', description:'Develop ideas and improve stories.', categories:['Creative']},
+  {id:'creative', name:'Creativity & personal projects', description:'Make meaningful gifts, preserve stories and develop creative ideas.', categories:['Creative']},
 ];
 export function discoverGroups(shots) {
   const known = groups.map(group=>({...group, shots:shots.filter(shot=>group.categories.includes(shot.category))})).filter(group=>group.shots.length);
@@ -27,6 +27,17 @@ export function discoverCategory(id, shots) {
 
 // Examples are tied to available editorial Shots, not speculative categories.
 const examples = new Map([
+  ["oral-history-interview",["Capture a relative’s stories before they are forgotten","Prepare a family oral history interview","Record family stories with consent"]],
+  ["check-a-claim-before-sharing",["Check whether a claim is worth believing or sharing","Fact check a viral claim","Verify a claim before forwarding it"]],
+  ["garden-from-site-conditions",["Plan a garden that suits my actual space","Plan a balcony garden with limited sunlight","Choose plants for my garden"]],
+  ["instruction-manual-test",["Turn a task I know into instructions someone else can follow","Write a runbook for a colleague","Make step by step handover instructions"]],
+  ["gift-intent-planner",["Find a thoughtful gift that isn’t just another product","Find a meaningful gift on a budget","Creative birthday gift ideas"]],
+  ["quote-scope-audit",["Compare builders’ quotes","Compare home repair estimates","Check contractor quote omissions"]],
+  ["spreadsheet-error-detective",["Find errors in my spreadsheet","Check Excel formulas and duplicate rows","Audit a spreadsheet total"]],
+  ["adaptive-study-coach",["Diagnose what I need to revise for an exam","Build an adaptive exam revision plan","Quiz my weak topics"]],
+  ["household-bill-review",["Find ways to reduce my household bills","Reduce broadband and subscription costs","Compare recurring bill savings"]],
+  ["family-photo-archive-plan",["Turn old family photos into an organised archive","Organise and catalogue old photos","Preserve family memories and photos"]],
+  ["paperwork-deadline-map",["Make sense of a confusing pile of paperwork","Organise documents and deadlines","Make sense of these notices"]],
   ['holiday-finder', ['Find a holiday within my budget', 'Compare flights and hotels', 'Find an affordable beach holiday']],
   ['shopping-research-agent', ['Compare laptops within my budget', 'Find the best shopping deals', 'Compare products before buying']],
   ['job-search-agent', ['Find jobs that match my experience', 'Find relevant graduate jobs', 'Find remote job opportunities']],

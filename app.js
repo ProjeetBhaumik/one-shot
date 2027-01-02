@@ -118,7 +118,7 @@ function setView(next, focus = true) {
   document.querySelector('#hero-intro').textContent = personal
     ? 'Your own prompts, ready whenever you need them.'
     : community ? 'Explore prompts shared by other people.'
-    : 'Find better-fit jobs, improve your CV or research a decision with a ready-to-use workflow. No account needed.';
+    : 'Check a claim, plan a thoughtful gift or find your next job with a ready-to-use AI workflow. No account needed.';
   document.querySelector('#library-title').textContent = personal ? 'Private library' : community ? 'Public library' : 'Explore Shots';
   document.querySelector('#hero-how').hidden = personal || community;
   privateTools.hidden = !personal;
