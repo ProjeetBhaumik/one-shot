@@ -449,7 +449,7 @@ function preparedPrompt(shot){
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
-  document.querySelector('#workspace-return').hidden=!kind;
+  const returnPanel=document.querySelector('#workspace-return');if(returnPanel)returnPanel.hidden=!kind;
   workspaceContextNote.textContent=(workspaceFormat.checked?'After using your AI, return here and paste its answer to save results. ':'')+
     (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,jobContextLimit)+' of '+activeTracker.length+' tracked jobs (applications and outcomes first). ':'Tracker context is off. ')+
       'If selected, role, company, location, reference and status enter the prompt. Notes, salary and links are excluded. Review before pasting into your AI.':'Review AI results and verify sources before acting.');
@@ -461,7 +461,7 @@ function configureWorkspace(shot){
   const kind=currentWorkspaceKind(shot);
   activeTracker=[];workspaceFormat.checked=false;workspaceTracker.checked=false;
   workspaceOptions.hidden=!kind;
-  document.querySelector('#workspace-return').hidden=!kind;
+  const returnPanel=document.querySelector('#workspace-return');if(returnPanel)returnPanel.hidden=!kind;
   document.querySelector('#workspace-tracker-option').hidden=kind!=='jobs';
   if(kind)workspaceNote();
 }
@@ -503,6 +503,7 @@ function runWorkspaceWorkflow(id,brief='',{includeTracker=false,trigger=workspac
 const workspaceUi=initWorkspace({runWorkflow:runWorkspaceWorkflow});
 function renderCareerResume(){
   const panel=document.querySelector('#career-resume');
+  if(!panel)return; // Compatibility with HTML cached before this panel existed.
   if(view!=='discover'||activeCategory||search.value.trim()||browseAll){panel.hidden=true;return;}
   let jobs=0;
   try{jobs=readWorkspace(localStorage).filter(record=>record.kind==='jobs').length;}catch{/* unavailable storage */}
@@ -513,12 +514,12 @@ function renderCareerResume(){
   run.dataset.includeTracker=String(jobs>0);
   document.querySelector('#career-resume-summary').textContent=[saved?'Saved search preferences':null,jobs?jobs+' tracked job'+(jobs===1?'':'s'):null,jobs?'Review tracker context before sending to AI':null].filter(Boolean).join(' · ');
 }
-document.querySelector('#career-resume-run').addEventListener('click',event=>{
+document.querySelector('#career-resume-run')?.addEventListener('click',event=>{
   const trigger=event.currentTarget;
   const includeTracker=trigger.dataset.includeTracker==='true';
   runWorkspaceWorkflow('job-search-agent','',{includeTracker,trigger});
 });
-document.querySelector('#career-resume-open').addEventListener('click',()=>workspaceUi.open('jobs'));
+document.querySelector('#career-resume-open')?.addEventListener('click',()=>workspaceUi.open('jobs'));
 workspaceDialog.addEventListener('close',renderCareerResume);
 workspaceButton.addEventListener('click',()=>workspaceUi.open());
 document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
@@ -537,7 +538,7 @@ function setupPersonalization(shot,brief){
   const example=builtInIds.has(shot.id)?workflowExample(shot.id):'';
   document.querySelector('#workflow-example').hidden=!example;
   document.querySelector('#workflow-example-text').textContent=example;
-  document.querySelector('#workflow-example-rows').replaceChildren(...(example?workflowExampleRows(shot.id):[]).map(row=>{
+  document.querySelector('#workflow-example-rows')?.replaceChildren(...(example?workflowExampleRows(shot.id):[]).map(row=>{
     const li=document.createElement('li');li.textContent=row;return li;
   }));
   const flagship=builtInIds.has(shot.id)&&flagshipIds.includes(shot.id);

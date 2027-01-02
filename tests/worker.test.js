@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import worker, {cleanup} from '../server/worker.js';
 import {authRoute,createSocialSession} from '../server/auth.js';
 import {verifyTurnstile,checkTurnstile} from '../server/turnstile.js';
-import {readdir} from 'node:fs/promises';
+import {readdir,readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 
 function fixture() {
@@ -81,8 +81,16 @@ test('origin and review quotas enforce boundaries',async()=>{
 });
 test('build allowlists only browser assets',async()=>{
   execFileSync(process.execPath,['scripts/build.mjs'],{cwd:new URL('../',import.meta.url)});
-  assert.deepEqual((await readdir(new URL('../dist/',import.meta.url))).sort(),
-    ['_headers','app.js','index.html','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css','shot-workflows.js','categories.js','onboarding.js','workspace.js','workspace-ui.js'].sort());
+  const dist=new URL('../dist/',import.meta.url);
+  const assets=['app.js','private-store.js','retrieval.js','seed.js','starter-shots.js','style.css','shot-workflows.js','categories.js','onboarding.js','workspace.js','workspace-ui.js'];
+  const html=await readFile(new URL('index.html',dist),'utf8');
+  const release=html.match(/src="\/(assets-[a-f0-9]{20})\/app\.js"/)?.[1];
+  assert.ok(release);
+  assert.ok(html.includes('href="/'+release+'/style.css"'));
+  assert.deepEqual((await readdir(dist)).sort(),['_headers','index.html',release,...assets].sort());
+  assert.deepEqual((await readdir(new URL(release+'/',dist))).sort(),assets.sort());
+  for(const asset of assets) assert.deepEqual(await readFile(new URL(release+'/'+asset,dist)),await readFile(new URL(asset,dist)));
+  assert.match(await readFile(new URL('_headers',dist),'utf8'),/Cache-Control: no-cache/);
 });
 
 test('read-only mode defaults closed; missing secrets cannot enable registration',async()=>{
