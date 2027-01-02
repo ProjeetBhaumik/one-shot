@@ -108,3 +108,12 @@ test('career reuse is scoped to supported workflows, excludes prior applications
   saveWorkflowSetup(storage,'job-search-agent',[]);
   assert.equal(careerContext(storage,'cover-letter-from-evidence'),null);
 });
+
+test('each flagship has compact fictional example rows, no links or private user data',async()=>{
+  const {flagshipIds,workflowExampleRows}=await import('../shot-workflows.js');
+  for(const id of flagshipIds){
+    const rows=workflowExampleRows(id);assert.equal(rows.length,2);
+    assert.ok(rows.every(row=>row.length<200&&!row.includes('https://')));
+  }
+  assert.deepEqual(workflowExampleRows('__proto__'),[]);
+});

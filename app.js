@@ -2,8 +2,8 @@ import { firstShot } from './seed.js';
 import { rankShots, splitSearchResults } from './retrieval.js';
 import { discoverGroups, discoverCategory, discoverSearchExamples, createSearchPlaceholder } from './categories.js';
 import { starterShots } from './starter-shots.js';
-import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,readWorkflowSetup,saveWorkflowSetup,careerContext,withCareerContext} from './shot-workflows.js';
-import {workspaceKind,readWorkspace,workspacePrompt,jobContextLimit} from './workspace.js';
+import {workflowFields,personalizePrompt,chatLaunch,assistantFor,featuredIds,flagshipIds,setupKey,workflowChecklist,workflowExample,workflowExampleRows,readWorkflowSetup,saveWorkflowSetup,careerContext,withCareerContext} from './shot-workflows.js';
+import {workspaceKey,workspaceKind,readWorkspace,workspacePrompt,jobContextLimit} from './workspace.js';
 import {initWorkspace} from './workspace-ui.js';
 import {rememberWelcome} from './onboarding.js';
 import { storageKey, fields, readPrivate, writePrivate, putPrivate, mergeBackup, shotHistory, restorePrivate, clearPrivateHistory, samePrivateVersion } from './private-store.js';
@@ -223,7 +223,7 @@ function render() {
   const {recommended, remaining} = splitSearchResults(results, view === 'discover' && findingBest);
   renderRecommendation(recommended);
   cards.classList.toggle('discover-grid',view==='discover');
-  renderActivity();
+  renderActivity();renderCareerResume();
   const categoryHome = renderDiscovery(groups, selected, words.length > 0);
   document.querySelector('#library').hidden = !!recommended && remaining.length === 0;
   if (recommended && remaining.length) document.querySelector('#library-title').textContent = 'Other matching workflows';
@@ -449,19 +449,19 @@ function preparedPrompt(shot){
 }
 function workspaceNote(){
   const kind=currentWorkspaceKind();
-  document.querySelector('#workspace-import-from-shot').hidden=!kind;
-  workspaceContextNote.textContent=(workspaceFormat.checked?'Paste the full AI response (with its JSON results block) into Workspace to compare and track it. ':'')+
+  document.querySelector('#workspace-return').hidden=!kind;
+  workspaceContextNote.textContent=(workspaceFormat.checked?'After using your AI, return here and paste its answer to save results. ':'')+
     (kind==='jobs'?(workspaceTracker.checked?'Including '+Math.min(activeTracker.length,jobContextLimit)+' of '+activeTracker.length+' tracked jobs (applications and outcomes first). ':'Tracker context is off. ')+
-      'Opt-in shares role, company, location, reference and status with your chosen AI, not notes, salary or links. Review the prompt before sending.':'Review AI results and verify sources before acting.');
+      'If selected, role, company, location, reference and status enter the prompt. Notes, salary and links are excluded. Review before pasting into your AI.':'Review AI results and verify sources before acting.');
 }
 function refreshPreparedPrompt(){
   lastPersonalized=preparedPrompt(currentShot);promptText.value=lastPersonalized;updateLaunch();workspaceNote();
 }
 function configureWorkspace(shot){
   const kind=currentWorkspaceKind(shot);
-  activeTracker=[];workspaceFormat.checked=false;workspaceTracker.checked=false;workspaceOptions.open=false;
+  activeTracker=[];workspaceFormat.checked=false;workspaceTracker.checked=false;
   workspaceOptions.hidden=!kind;
-  document.querySelector('#workspace-import-from-shot').hidden=!kind;
+  document.querySelector('#workspace-return').hidden=!kind;
   document.querySelector('#workspace-tracker-option').hidden=kind!=='jobs';
   if(kind)workspaceNote();
 }
@@ -476,7 +476,7 @@ for(const control of [workspaceFormat,workspaceTracker]){
     refreshPreparedPrompt();
   });
 }
-const workspaceUi=initWorkspace({runWorkflow(id,brief='',{includeTracker=false}={}){
+function runWorkspaceWorkflow(id,brief='',{includeTracker=false,trigger=workspaceButton}={}){
   const shot=builtInShots.find(record=>record.id===id);
   if(!shot)return;
   if(detail.open){
@@ -488,9 +488,9 @@ const workspaceUi=initWorkspace({runWorkflow(id,brief='',{includeTracker=false}=
       detail.close();
     }
   }
-  if(!detail.open)openShot(shot,workspaceButton,brief);
+  if(!detail.open)openShot(shot,trigger,brief);
   if(!brief&&currentWorkspaceKind(shot)){
-    workspaceFormat.checked=true;workspaceOptions.open=true;
+    workspaceFormat.checked=true;
     let storageError=false;
     if(includeTracker&&currentWorkspaceKind(shot)==='jobs'){
       try{activeTracker=readWorkspace(localStorage).filter(record=>record.kind==='jobs');workspaceTracker.checked=activeTracker.length>0;}
@@ -499,7 +499,27 @@ const workspaceUi=initWorkspace({runWorkflow(id,brief='',{includeTracker=false}=
     refreshPreparedPrompt();
     if(storageError)workspaceContextNote.textContent='Workspace storage is unavailable. No tracker context was included.';
   }
-}});
+}
+const workspaceUi=initWorkspace({runWorkflow:runWorkspaceWorkflow});
+function renderCareerResume(){
+  const panel=document.querySelector('#career-resume');
+  if(view!=='discover'||activeCategory||search.value.trim()||browseAll){panel.hidden=true;return;}
+  let jobs=0;
+  try{jobs=readWorkspace(localStorage).filter(record=>record.kind==='jobs').length;}catch{/* unavailable storage */}
+  const saved=!!localSetup('job-search-agent');
+  panel.hidden=!saved&&!jobs;
+  const run=document.querySelector('#career-resume-run');
+  run.textContent=jobs?'Find new jobs using tracker':'Resume job search';
+  run.dataset.includeTracker=String(jobs>0);
+  document.querySelector('#career-resume-summary').textContent=[saved?'Saved search preferences':null,jobs?jobs+' tracked job'+(jobs===1?'':'s'):null,jobs?'Review tracker context before sending to AI':null].filter(Boolean).join(' · ');
+}
+document.querySelector('#career-resume-run').addEventListener('click',event=>{
+  const trigger=event.currentTarget;
+  const includeTracker=trigger.dataset.includeTracker==='true';
+  runWorkspaceWorkflow('job-search-agent','',{includeTracker,trigger});
+});
+document.querySelector('#career-resume-open').addEventListener('click',()=>workspaceUi.open('jobs'));
+workspaceDialog.addEventListener('close',renderCareerResume);
 workspaceButton.addEventListener('click',()=>workspaceUi.open());
 document.querySelector('#workspace-from-shot').addEventListener('click',()=>{
   const kind=currentWorkspaceKind();if(kind)workspaceUi.open(kind);
@@ -517,6 +537,9 @@ function setupPersonalization(shot,brief){
   const example=builtInIds.has(shot.id)?workflowExample(shot.id):'';
   document.querySelector('#workflow-example').hidden=!example;
   document.querySelector('#workflow-example-text').textContent=example;
+  document.querySelector('#workflow-example-rows').replaceChildren(...(example?workflowExampleRows(shot.id):[]).map(row=>{
+    const li=document.createElement('li');li.textContent=row;return li;
+  }));
   const flagship=builtInIds.has(shot.id)&&flagshipIds.includes(shot.id);
   const saved=flagship?localSetup(shot.id):null;
   setupControls.hidden=!flagship;forgetSetup.hidden=!saved;
@@ -588,7 +611,7 @@ async function copyCurrent(shot){
   if(!content.trim()){launchNote.textContent='Enter a prompt first.';return false;}
   try{
     await navigator.clipboard.writeText(content);
-    if(currentShot===shot&&detail.open){copyStatus.textContent='Copied to clipboard.';launchNote.textContent='Copied to clipboard.';}
+    if(currentShot===shot&&detail.open){copyStatus.textContent='Copied to clipboard.';launchNote.textContent=currentWorkspaceKind(shot)?'Copied. Paste into your AI, then return here to bring back its answer.':'Copied. Paste into your AI assistant.';}
     recordUse(shot);
     if(communityEnabled&&account&&(isPublishedShot(shot)||builtInIds.has(shot.id))){
       void api('/api/shots/'+encodeURIComponent(shot.id)+'/copy',{method:'POST'}).catch(()=>{});
@@ -740,7 +763,7 @@ detail.addEventListener('close', () => {
   personalFields.replaceChildren();activeFields=[];activeInputs=[];taskBrief.value='';promptText.value='';launchChat.href='https://chatgpt.com/';
   historyList.replaceChildren();historyStatus.textContent='';historyPanel.hidden=true;
   lastPersonalized='';activeTracker=[];workspaceTracker.checked=false;activeCareerContext=null;careerUse.checked=false;currentShot=null;
-  renderActivity();
+  renderActivity();renderCareerResume();
   if (!publish.open && !submissionDialog.open && !workspaceDialog.open) {
     if(focusReturn?.isConnected) focusReturn.focus();
     else (view==='private'?privateTab:view==='community'?communityTab:discoverTab).focus();
@@ -814,7 +837,7 @@ taskSearch.addEventListener('submit', event => {
 });
 window.addEventListener('storage', event => {
   if ((view === 'private' && event.key === storageKey) || event.key === null) render();
-  else if(event.key===setupKey||Object.values(activityKeys).includes(event.key))renderActivity();
+  else if(event.key===setupKey||event.key===workspaceKey||Object.values(activityKeys).includes(event.key)){renderActivity();renderCareerResume();}
 });
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||

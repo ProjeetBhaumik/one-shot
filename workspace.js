@@ -104,8 +104,20 @@ export function parseAIRecords(kind,text){
   try{raw=JSON.parse(trimmed);}catch{
     const blocks=[...trimmed.matchAll(/(?:^|\n)[ \t]*```([^\n]*)\n([\s\S]*?)\n[ \t]*```[ \t]*(?=\n|$)/g)]
       .filter(([,lang,body])=>lang.trim().toLowerCase()==='json'||(!lang.trim()&&body.trim().startsWith('[')));
-    if(blocks.length!==1)throw new Error('Paste the full response with exactly one JSON results block, or paste the JSON array alone.');
-    try{raw=JSON.parse(blocks[0][2]);}catch{throw new Error('The JSON results block is invalid. Ask your AI to repair it.');}
+    if(blocks.length===1){
+      const block=blocks[0];
+      const outside=trimmed.slice(0,block.index)+'\n'+trimmed.slice(block.index+block[0].length);
+      if(/(?:^|\n)[ \t]*\[/.test(outside))throw new Error('Paste exactly one results array, not multiple candidates.');
+      try{raw=JSON.parse(blocks[0][2]);}catch{throw new Error('The JSON results block is invalid. Ask your AI to repair it.');}
+    }else{
+      // Some assistants emit prose followed by a bare JSON array. Only accept one
+      // standalone trailing array, never guess which of several blocks to import.
+      const starts=[...trimmed.matchAll(/(?:^|\n)[ \t]*\[/g)];
+      if(blocks.length||trimmed.includes('```')||starts.length!==1)
+        throw new Error('Paste the full response with exactly one JSON results block, or paste the JSON array alone.');
+      try{raw=JSON.parse(trimmed.slice(starts[0].index).trim());}
+      catch{throw new Error('The trailing results array is invalid. Ask your AI to reformat the answer.');}
+    }
   }
   if(!Array.isArray(raw)||raw.length>50)throw new Error('Import at most 50 entries at a time.');
   return raw.map(item=>cleanInput(kind,item,true));

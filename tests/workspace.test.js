@@ -274,3 +274,18 @@ test('result recovery works across all flagship workflows without exposing perso
   assert.match(workspaceImportRecoveryPrompt('shopping',{updatesOnly:true}),/exactly/);
   assert.throws(()=>workspaceImportRecoveryPrompt('unknown'),/supported workspace/);
 });
+
+test('one standalone trailing array after prose imports without guessing; ambiguity and invalid data fail closed',()=>{
+  const valid='[{"title":"Example role","source":"Example employer","status":"Applied"}]';
+  const [r]=parseAIRecords('jobs','Here is the shortlist.\n\n'+valid);
+  assert.equal(r.title,'Example role');assert.equal(r.status,'Saved');
+  assert.deepEqual(parseAIRecords('jobs','No matching roles.\n[]'),[]);
+  for(const response of [
+    'Two arrays:\n[]\n'+valid,
+    'Two arrays:\n```json\n[]\n```\n'+valid,
+    'Here is one.\n'+valid+'\nFurther commentary.',
+    'Here is one.\n[broken]',
+    'Here is one.\n[{"title":"x","source":"y","url":"javascript:alert(1)"}]',
+    'Here is one.\n~~~json\n'+valid+'\n~~~'
+  ])assert.throws(()=>parseAIRecords('jobs',response));
+});

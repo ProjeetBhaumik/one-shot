@@ -141,6 +141,27 @@ const examples = Object.freeze({
 });
 export function workflowExample(id) { return Object.hasOwn(examples,id) ? examples[id] : ''; }
 
+// Small illustrative output excerpts, with fictional data and no external links.
+const exampleRows=Object.freeze({
+  'job-search-agent': [
+    '1. Example Data · Junior analyst · £38k example base · Matches SQL and location; check live vacancy.',
+    '2. Example Labs · Data analyst · Pay unknown · Conditional, confirm salary before applying.'
+  ],
+  'shopping-research-agent': [
+    'Option A · Example laptop · £620 + £15 delivery = £635 · Meets memory requirement.',
+    'Option B · Example laptop · £599 total · Lower price, but warranty unconfirmed.'
+  ],
+  'holiday-finder': [
+    'Option A · Example city break · £840 for two · Flights, room and baggage included in estimate.',
+    'Option B · Example beach trip · £790 for two · Transfers not priced; confirm before booking.'
+  ],
+  'cv-review-ats-audit': [
+    'High priority · Replace “made reports” with the actual audience, tools and purpose.',
+    'Example edit · “Prepared weekly sales reports using SQL.” Add impact only if supported.'
+  ]
+});
+export function workflowExampleRows(id){return Object.hasOwn(exampleRows,id)?[...exampleRows[id]]:[];}
+
 // Reuse existing job search settings only after a deliberate per-run choice.
 // Do not carry the previous-application list or salary/exclusions into other tasks.
 export function careerContext(storage, shotId) {

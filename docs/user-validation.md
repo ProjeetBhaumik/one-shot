@@ -42,6 +42,13 @@ Checklist: identifies missing evidence and prioritises edits; rewrites using onl
 
 For the first 3–5 participants, the minimum useful test is one task with their usual AI and one with One Shot, followed by a return-to-workspace attempt. Ask what they would actually use again. Record completion, time to handoff, checklist scores, preference and the most important failure category. This is directional; don't wait for a full cohort to correct a repeated, obvious usability problem. Do not publish claims of superiority from this small pass.
 
+## Product follow-up tasks
+- Invite 3–5 consenting first-time users who currently use an AI assistant for job search or CV review. Ask them to complete the short pilot above, without coaching. No login is needed.
+- Observe whether they find the saved-search/return controls without being told, whether copying and switching tabs works, and whether a full answer imports after their first attempt. Record friction as a broad category only.
+- Offer an optional real task in their own account/browser after the fictional exercise. They keep their own data; do not collect CVs, prompts, vacancy history or screenshots. Ask whether they would actually return and what would make it worthwhile.
+- After two weeks, use the existing anonymous follow-up and aggregate scorer. Do not treat the model-based evaluation or an agent walkthrough as participant evidence.
+- If job search wins on useful outcomes and repeat use, interview repeat users about paying for saved preferences, monitoring or automation. Do not build payment or paid model services before evidence of need. If not, fix the dominant blocker or narrow the product.
+
 ## Anonymous record
 
 Use a local offline sheet or paper with these columns only:

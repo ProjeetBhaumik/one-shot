@@ -62,13 +62,14 @@ test('username save feedback is next to the form and success requires matching s
   assert.match(app, /aliasStatus\.textContent=error\.message/);
 });
 
-test('first-use workflow retains task context locally and launches before optional workspace configuration',()=>{
+test('first-use workflow retains context locally and exposes optional result formatting before launch',()=>{
   assert.match(app,/openShot\(shot, button, view === 'discover' \? search.value : ''\)/);
   assert.match(app,/taskBrief\.addEventListener\('input',detailsChanged\)/);
   assert.match(app,/taskBrief\.value='';promptText\.value=''/);
   assert.match(app,/workspaceFormat\.checked=false;workspaceTracker\.checked=false/);
   assert.match(html,/<details id="personalize-advanced">/);
-  assert.ok(html.indexOf('id="launch-chat"') < html.indexOf('id="workspace-run-options"'));
+  assert.ok(html.indexOf('id="workspace-run-options"') < html.indexOf('id="launch-chat"'));
+  assert.match(html,/<section id="workspace-run-options"/);
   assert.doesNotMatch(app,/if\(shouldShowWelcome/);
 });
 
@@ -90,4 +91,15 @@ test('result import is available without opting into export before using AI',()=
   assert.match(app,/if\(kind\)workspaceUi.open\(kind,\{importResults:true\}\)/);
   assert.ok(html.indexOf('id="workspace-import-from-shot"')>html.indexOf('id="workspace-run-options"'));
   assert.match(html,/id="workspace-import-helper"[^>]*readonly/);
+});
+
+test('returning job search exposes an explicit local-only tracker action and retains per-run consent',()=>{
+  assert.match(html,/<section id="career-resume"[^>]+hidden/);
+  assert.match(app,/runWorkspaceWorkflow\('job-search-agent','',\{includeTracker,trigger\}\)/);
+  assert.match(app,/jobs\?'Find new jobs using tracker'/);
+  assert.match(app,/trigger\.dataset\.includeTracker==='true'/);
+  assert.match(app,/workspaceTracker\.checked=false/);
+  assert.match(html,/id="workspace-export-results" type="checkbox"/);
+  assert.match(html,/id="workspace-import-from-shot">Bring back AI results/);
+  assert.match(app,/li\.textContent=row/);
 });

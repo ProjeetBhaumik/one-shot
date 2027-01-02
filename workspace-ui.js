@@ -119,7 +119,7 @@ export function initWorkspace({runWorkflow}) {
   }
   function render(){
     list.replaceChildren();let records;
-    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';byId('workspace-repeat').hidden=true;compare.hidden=true;followupActions.hidden=true;clearFollowup();clearCosts();return;}
+    try{records=load().filter(r=>r.kind===kind);}catch(error){showError(notice,error);byId('workspace-count').textContent='';byId('workspace-repeat').hidden=true;byId('workspace-run-new').hidden=true;byId('workspace-run').className='button primary';compare.hidden=true;followupActions.hidden=true;clearFollowup();clearCosts();return;}
     checked=new Set([...checked].filter(id=>records.some(r=>r.id===id)));
     const query=filter.value.trim().toLowerCase();const status=statusFilter.value;
     const needsRecheck=new Set(records.filter(r=>researchWarnings(r).length).map(r=>r.id));
@@ -129,7 +129,11 @@ export function initWorkspace({runWorkflow}) {
     // A filtered-out record must not be silently included in a copied follow-up.
     checked=new Set([...checked].filter(id=>visible.some(r=>r.id===id)));
     byId('workspace-count').textContent=visible.length+' of '+records.length+' saved';
-    byId('workspace-repeat').hidden=kind!=='jobs'||!records.length;
+    const canRepeat=kind==='jobs'&&records.length>0;
+    byId('workspace-repeat').hidden=!canRepeat;
+    byId('workspace-run-new').hidden=!canRepeat;
+    byId('workspace-run').className=canRepeat?'button secondary':'button primary';
+    if(kind==='jobs')byId('workspace-run').textContent=canRepeat?'Search without tracker':'Find jobs';
     byId('workspace-repeat-note').textContent='Prepares a prompt with '+Math.min(records.length,jobContextLimit)+' of '+records.length+' tracked jobs (applications and outcomes first; role, company, location, reference and status only). Review before sharing with your AI.';
     if(!visible.length)list.append(element('p',records.length?'No entries match these filters.':'Nothing saved yet. Add an entry or import the results from your AI.','muted'));
     for(const record of visible){
@@ -267,13 +271,15 @@ export function initWorkspace({runWorkflow}) {
       followupText.value=workspaceFollowupPrompt(kind,load().filter(r=>r.kind===kind&&checked.has(r.id)));
       byId('workspace-followup-import').hidden=kind==='cv';
       const assistant=assistantFor(byId('assistant-select').value),link=byId('workspace-followup-open');
-      link.href=assistant.href;link.textContent='Open '+assistant.name;followup.hidden=false;followupStatus.textContent='';followupText.focus();
+      link.href=assistant.href;link.textContent='Copy & open '+assistant.name;followup.hidden=false;followupStatus.textContent='';followupText.focus();
     }catch(error){showError(notice,error);}
   });
-  byId('workspace-followup-copy').addEventListener('click',async()=>{
+  async function copyFollowup(){
     try{await navigator.clipboard.writeText(followupText.value);followupStatus.textContent='Copied. Open your AI and paste the prompt.';}
     catch{followupText.focus();followupText.select();followupStatus.textContent='Copy the selected text manually.';}
-  });
+  }
+  byId('workspace-followup-copy').addEventListener('click',()=>void copyFollowup());
+  byId('workspace-followup-open').addEventListener('click',event=>{if(!followupText.value.trim()){event.preventDefault();return;}void copyFollowup();});
   byId('workspace-followup-close').addEventListener('click',()=>{clearFollowup();byId('workspace-followup-start').focus();});
   filter.addEventListener('input',render);statusFilter.addEventListener('change',render);recheck.addEventListener('change',render);
   byId('workspace-export').addEventListener('click',()=>{

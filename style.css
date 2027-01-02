@@ -426,3 +426,14 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .workflow-example { border-left:3px solid var(--ink);padding:12px 14px;margin:14px 0;background:var(--field); }
 .workflow-example p { margin:0 0 5px;font-size:14px; }
 .workflow-example .privacy-note { margin:0;font-size:12px; }
+
+/* Returning users and the visible two-way AI workflow. */
+.career-resume { display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid var(--ink);background:var(--field);padding:14px 18px;margin:0 0 20px; }
+.career-resume h2 { font-size:clamp(21px,3vw,28px);margin:0 0 4px; }
+.career-resume p { font-size:13px;margin:0; }
+.career-resume .dialog-actions { margin:0; }
+.workspace-run-options { border-top:1px solid var(--line);padding-top:10px; }
+.workspace-return { display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 12px; }
+.workflow-example ul { padding-left:18px;margin:8px 0;font-size:13px;line-height:1.5; }
+.workflow-example li+li { margin-top:5px; }
+@media(max-width:620px){.career-resume .dialog-actions,.career-resume .dialog-actions .button { flex:1 1 auto; }.workspace-return .button { flex:1 1 auto; }}
